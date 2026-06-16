@@ -1,0 +1,345 @@
+.page {
+    position: relative;
+    width: 100%;
+    min-height: 100vh;
+    height: auto;
+    padding-bottom: 40px;
+    box-sizing: border-box;
+    background-image: url(../../assets/image/background.png);
+
+    .daily_income {
+        display: flex;
+        flex-direction: column;
+        justify-content: end;
+        align-items: start;
+        width: 350px;
+        height: 125px;
+        margin: 0 auto;
+
+        .income_text {
+            font-size: 16px;
+            color: white;
+        }
+
+        .income_num {
+            font-size: 26px;
+            background: linear-gradient(135deg, #00C6FF 0%, #00E87A 100%);
+            background-clip: text;
+            color: transparent;
+            font-weight: bold;
+        }
+    }
+
+    .income_img {
+        position: absolute;
+        top: 0;
+        right: 0;
+        width: 200px;
+        height: 200px;
+    }
+
+    .stack_info {
+        position: relative;
+        display: flex;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        align-items: center;
+        width: 350px;
+        height: 200px;
+        margin: 20px auto 0px;
+        background: #002120;
+        border-radius: 8px;
+
+        &::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            margin: auto;
+            width: 330px;
+            height: 1px;
+            background: linear-gradient(90deg,
+                    rgba(255, 255, 255, 0) 0%,
+                    rgba(255, 255, 255, 0.2) 49.77%,
+                    rgba(255, 255, 255, 0) 100%);
+        }
+
+        &::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            margin: auto;
+            width: 1px;
+            height: 180px;
+            background: linear-gradient(180deg,
+                    rgba(255, 255, 255, 0) 0%,
+                    rgba(255, 255, 255, 0.2) 49.77%,
+                    rgba(255, 255, 255, 0) 100%);
+        }
+
+        .stake_child {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            width: 175px;
+            height: 100px;
+
+            .stake_text {
+                font-size: 14px;
+                color: white;
+            }
+
+            .stake_data {
+                font-size: 12px;
+                background: linear-gradient(135deg, #00C6FF 0%, #00E87A 100%);
+                background-clip: text;
+                color: transparent;
+                font-weight: bold;
+
+                .stake_data_child {
+                    font-size: 18px;
+                    font-weight: bold;
+                }
+            }
+        }
+    }
+
+    .coin_tabbar {
+        position: relative;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        width: 350px;
+        height: 50px;
+        margin: 10px auto;
+        background-color: #002120;
+        border-radius: 10px;
+
+        .tt_warp,
+        .usdt_warp {
+            width: 50%;
+            height: 100%;
+            font-size: 16px;
+            color: white;
+            text-align: center;
+            line-height: 50px;
+            border-radius: 10px;
+        }
+
+        .active {
+            background: linear-gradient(115.03deg, #00C6FF 15.92%, #00E87A 81.85%);
+        }
+    }
+
+    .stake_mount_wrap {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        width: 350px;
+        height: auto;
+        margin: 10px auto 0;
+
+        .unit {
+            font-size: 16px;
+            color: white;
+        }
+
+        .balance {
+            font-size: 14px;
+            color: #7AAABB;
+        }
+    }
+
+    .input_wrap {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        width: 350px;
+        height: 50px;
+        margin: 10px auto 0;
+        border-radius: 10px;
+        overflow: hidden;
+        padding: 0 10px;
+        box-sizing: border-box;
+        background-color: #002422;
+
+        .input {
+            flex: 1;
+            height: 100%;
+            outline: none;
+            border: none;
+            caret-color: white;
+            color: white;
+            background-color: transparent;
+        }
+
+        .coin {
+            display: flex;
+            justify-content: space-evenly;
+            align-items: center;
+            width: 70px;
+            height: 100%;
+
+            .coin_img {
+                width: 25px;
+                height: 25px;
+                border-radius: 50px;
+            }
+
+            .coin_name {
+                font-size: 14px;
+                color: white;
+            }
+        }
+    }
+
+    .percent_wrap {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        width: 350px;
+        height: 35px;
+        margin: 10px auto;
+        border-radius: 10px;
+
+        .percent_child {
+            width: 65px;
+            height: 35px;
+            color: white;
+            line-height: 35px;
+            text-align: center;
+            background-color: #002422;
+            border-radius: 10px;
+        }
+    }
+
+    .go_stake {
+        width: 350px;
+        height: 50px;
+        border-radius: 10px;
+        margin: 0 auto;
+        line-height: 50px;
+        text-align: center;
+        font-size: 18px;
+        color: white;
+        background: linear-gradient(115.03deg, #00C6FF 15.92%, #00E87A 81.85%);
+
+    }
+
+    .rewards_rules_title {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 20px;
+        color: white;
+        margin: 10px 0 10px 12px;
+        width: 350px;
+        height: 30px;
+
+        .mint_stake {
+            position: relative;
+            font-size: 16px;
+            color: white;
+
+            &::before {
+                content: '';
+                position: absolute;
+                top: 3px;
+                display: inline-block;
+                width: 3px;
+                height: 18px;
+                border-radius: 2px;
+                background: #00D4AA;
+            }
+
+        }
+
+        .history_record {
+            font-size: 14px;
+            color: #7AAABB;
+        }
+    }
+
+    .new_history_wrap {
+        display: flex;
+        width: 350px;
+        height: 250px;
+        margin: 0 auto;
+        border-radius: 7px;
+        padding: 10px;
+        box-sizing: border-box;
+        background-color: #002120;
+
+        .left {
+            display: flex;
+            flex-direction: column;
+            justify-content: space-evenly;
+            align-items: start;
+            flex: 1;
+
+            .stake_amout,
+            .dead_time {
+                p:nth-child(1) {
+                    font-size: 14px;
+                    color: white;
+                }
+
+                p:nth-child(2) {
+                    font-size: 18px;
+                    color: white;
+                    font-weight: bold;
+                }
+            }
+
+            .income_detail {
+                width: 155px;
+                height: 44px;
+                border-radius: 10px;
+                color: white;
+                line-height: 44px;
+                text-align: center;
+                background: linear-gradient(115.03deg, #00C6FF 15.92%, #00E87A 81.85%);
+            }
+
+        }
+
+        .right {
+            display: flex;
+            flex-direction: column;
+            justify-content: space-evenly;
+            align-items: start;
+            flex: 1;
+
+            .stake_amout,
+            .dead_time {
+                p:nth-child(1) {
+                    font-size: 14px;
+                    color: white;
+                }
+
+                p:nth-child(2) {
+                    font-size: 18px;
+                    color: white;
+                    font-weight: bold;
+                }
+
+                .lock {
+                    background: linear-gradient(135deg, #00C6FF 0%, #00E87A 100%) !important;
+                    background-clip: text !important;
+                    color: transparent !important;
+                }
+            }
+
+            .income_detail {
+                width: 155px;
+                height: 44px;
+                border-radius: 10px;
+                color: #00D4AA;
+                line-height: 44px;
+                text-align: center;
+                background-color: #163B35;
+            }
+        }
+    }
+}

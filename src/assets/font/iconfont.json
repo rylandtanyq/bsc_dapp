@@ -1,0 +1,51 @@
+{
+  "id": "5195907",
+  "name": "bsc_dapp",
+  "font_family": "iconfont",
+  "css_prefix_text": "icon-",
+  "description": "",
+  "glyphs": [
+    {
+      "icon_id": "7587935",
+      "name": "复制",
+      "font_class": "fuzhi",
+      "unicode": "e60f",
+      "unicode_decimal": 58895
+    },
+    {
+      "icon_id": "19985126",
+      "name": "我 的",
+      "font_class": "wode-copy",
+      "unicode": "e61d",
+      "unicode_decimal": 58909
+    },
+    {
+      "icon_id": "844284",
+      "name": "资产",
+      "font_class": "zichan",
+      "unicode": "e670",
+      "unicode_decimal": 58992
+    },
+    {
+      "icon_id": "11372774",
+      "name": "首页",
+      "font_class": "shouye",
+      "unicode": "e8c6",
+      "unicode_decimal": 59590
+    },
+    {
+      "icon_id": "12042455",
+      "name": "美元",
+      "font_class": "meiyuan",
+      "unicode": "e6fd",
+      "unicode_decimal": 59133
+    },
+    {
+      "icon_id": "21334468",
+      "name": "分享 已分享",
+      "font_class": "fenxiangyifenxiang",
+      "unicode": "e60a",
+      "unicode_decimal": 58890
+    }
+  ]
+}
