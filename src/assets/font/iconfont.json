@@ -6,6 +6,13 @@
   "description": "",
   "glyphs": [
     {
+      "icon_id": "47490259",
+      "name": "盲盒 1",
+      "font_class": "a-manghe1",
+      "unicode": "e600",
+      "unicode_decimal": 58880
+    },
+    {
       "icon_id": "7587935",
       "name": "复制",
       "font_class": "fuzhi",

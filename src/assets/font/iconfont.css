@@ -1,8 +1,8 @@
 @font-face {
   font-family: "iconfont"; /* Project id 5195907 */
-  src: url('iconfont.woff2?t=1781513506446') format('woff2'),
-       url('iconfont.woff?t=1781513506446') format('woff'),
-       url('iconfont.ttf?t=1781513506446') format('truetype');
+  src: url('iconfont.woff2?t=1781676963980') format('woff2'),
+       url('iconfont.woff?t=1781676963980') format('woff'),
+       url('iconfont.ttf?t=1781676963980') format('truetype');
 }
 
 .iconfont {
@@ -11,6 +11,10 @@
   font-style: normal;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+.icon-a-manghe1:before {
+  content: "\e600";
 }
 
 .icon-fuzhi:before {
