@@ -7,6 +7,67 @@
     box-sizing: border-box;
     background-image: url(../../assets/image/background.png);
 
+    .wallet_bar {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        width: 350px;
+        min-height: 48px;
+        margin: 0 auto;
+        // padding-top: calc(12px + env(safe-area-inset-top));
+        gap: 12px;
+        box-sizing: content-box;
+
+        .wallet_info {
+            min-width: 0;
+
+            span {
+                display: block;
+                color: #7AAABB;
+                font-size: 12px;
+                line-height: 1;
+            }
+
+            strong {
+                display: block;
+                margin-top: 6px;
+                overflow: hidden;
+                color: white;
+                font-size: 15px;
+                line-height: 1.1;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+        }
+
+        .wallet_button {
+            flex: 0 0 auto;
+            min-width: 88px;
+            height: 34px;
+            border: none;
+            border-radius: 10px;
+            color: white;
+            font-size: 14px;
+            background: linear-gradient(115.03deg, #00C6FF 15.92%, #00E87A 81.85%);
+        }
+
+        .wallet_button:disabled {
+            opacity: 0.65;
+        }
+    }
+
+    .wallet_error {
+        position: relative;
+        z-index: 2;
+        width: 350px;
+        margin: 4px auto 0;
+        color: #ffb4b4;
+        font-size: 12px;
+        line-height: 1.4;
+    }
+
     .daily_income {
         display: flex;
         flex-direction: column;

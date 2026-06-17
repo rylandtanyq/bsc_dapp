@@ -3,11 +3,40 @@ import Styles from "./index.module.scss";
 import DaylyIncomeImg from '../../assets/image/daily_income_img.png';
 import USDT from '../../assets/image/usdt.png';
 import TT from '../../assets/image/tt.png';
+import { useWallet } from "../../hooks/useWallet.js";
 
 const Index = () => {
 
   const [coin, setCoin] = useState(true);
   const [inputValue, setInputValue] = useState('');
+  const {
+    account,
+    shortAccount,
+    isBsc,
+    usdtBalance,
+    loading: walletLoading,
+    error: walletError,
+    connect,
+    refresh,
+  } = useWallet();
+
+  const balanceText = coin
+    ? account
+      ? isBsc
+        ? walletLoading
+          ? '查询中...'
+          : `${usdtBalance || '0'} USDT`
+        : '请切换到 BSC'
+      : '请先连接钱包'
+    : '0 TT';
+
+  const walletButtonText = account
+    ? isBsc
+      ? walletLoading
+        ? '刷新中'
+        : '刷新'
+      : '切换BSC'
+    : '连接钱包';
 
   const handleInputValue = (e) => setInputValue(e.target.value);
 
@@ -16,9 +45,39 @@ const Index = () => {
     setInputValue(value);
   }
 
+  const handleAllValue = () => {
+    if (coin && usdtBalance) {
+      setInputValue(usdtBalance);
+    }
+  }
+
+  const handleWalletAction = () => {
+    if (account && isBsc) {
+      refresh();
+      return;
+    }
+
+    connect();
+  }
+
 
   return (
     <div className={Styles.page}>
+      <div className={Styles.wallet_bar}>
+        <div className={Styles.wallet_info}>
+          <span>钱包地址</span>
+          <strong>{shortAccount || '未连接'}</strong>
+        </div>
+        <button
+          type="button"
+          className={Styles.wallet_button}
+          onClick={handleWalletAction}
+          disabled={walletLoading}
+        >
+          {walletButtonText}
+        </button>
+      </div>
+      {walletError && <p className={Styles.wallet_error}>{walletError}</p>}
       <div className={Styles.daily_income}>
         <p className={Styles.income_text}>日化收益率</p>
         <p className={Styles.income_num}>0.10%</p>
@@ -48,7 +107,7 @@ const Index = () => {
       </div>
       <div className={Styles.stake_mount_wrap}>
         <p className={Styles.unit}>{`质押金额${coin ? '(USDT)' : '(TT)'}`}</p>
-        <p className={Styles.balance}>可用余额: {`1234.5678 ${coin ? 'USDT' : 'TT'}`}</p>
+        <p className={Styles.balance}>可用余额: {balanceText}</p>
       </div>
       <div className={Styles.input_wrap}>
         <input type="number" className={Styles.input} placeholder="请输入质押金额" value={inputValue} onChange={handleInputValue} />
@@ -62,7 +121,7 @@ const Index = () => {
         <div className={Styles.percent_child} onClick={() => handleFixedValue(500)}>500</div>
         <div className={Styles.percent_child} onClick={() => handleFixedValue(1000)}>1000</div>
         <div className={Styles.percent_child} onClick={() => handleFixedValue(5000)}>5000</div>
-        <div className={Styles.percent_child} onClick={() => handleFixedValue('')}>全部</div>
+        <div className={Styles.percent_child} onClick={handleAllValue}>全部</div>
       </div>
       <div className={Styles.go_stake}>去质押</div>
       <div className={Styles.rewards_rules_title}>

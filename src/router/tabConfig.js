@@ -16,8 +16,8 @@ export const tabConfig = [
   },
   {
     path: '/assets',
-    label: '资产',
-    icon: 'icon-zichan',
+    label: '盲盒',
+    icon: 'icon-a-manghe1',
     iconClassName: 'tabbar__icon--assets',
   },
   {
