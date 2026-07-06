@@ -20,15 +20,16 @@
   right: 0;
   bottom: 0;
   z-index: 10;
-  background: #fff;
+  background: #092020;
   border-top: 1px solid rgba(24, 34, 27, 0.08);
   padding-bottom: env(safe-area-inset-bottom);
+  transform: translate3d(0, var(--keyboard-offset, 0px), 0);
 }
 
 .tabbar {
   width: 100%;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--tab-count, 1), minmax(0, 1fr));
   min-height: 64px;
 }
 
