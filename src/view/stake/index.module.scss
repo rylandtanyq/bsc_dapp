@@ -234,6 +234,11 @@
             background-color: transparent;
         }
 
+        .input:disabled {
+            color: #7AAABB;
+            cursor: not-allowed;
+        }
+
         .coin {
             display: flex;
             justify-content: space-evenly;
@@ -251,6 +256,19 @@
                 font-size: 14px;
                 color: white;
             }
+        }
+
+        .associate_tag {
+            flex: 0 0 auto;
+            min-width: 54px;
+            height: 28px;
+            padding: 0 10px;
+            border-radius: 999px;
+            font-size: 12px;
+            line-height: 28px;
+            text-align: center;
+            color: #D8FFF7;
+            background: rgba(0, 198, 255, 0.14);
         }
     }
 
@@ -271,20 +289,158 @@
             text-align: center;
             background-color: #002422;
             border-radius: 10px;
+            font-size: 12px;
         }
     }
 
+    .form_tip,
+    .submit_error,
+    .submit_success,
+    .submit_link {
+        display: block;
+        width: 350px;
+        margin: 8px auto 0;
+        font-size: 12px;
+        line-height: 1.5;
+    }
+
+    .form_tip {
+        color: #7AAABB;
+    }
+
+    .submit_error {
+        color: #ffb4b4;
+    }
+
+    .submit_success {
+        color: #8BFFD1;
+    }
+
+    .submit_link {
+        color: #8BFFD1;
+        text-decoration: underline;
+    }
+
     .go_stake {
+        display: block;
         width: 350px;
         height: 50px;
+        border: none;
         border-radius: 10px;
-        margin: 0 auto;
+        margin: 0 auto 0;
         line-height: 50px;
         text-align: center;
         font-size: 18px;
         color: white;
         background: linear-gradient(115.03deg, #00C6FF 15.92%, #00E87A 81.85%);
 
+    }
+
+    .go_stake:disabled {
+        opacity: 0.7;
+    }
+
+    .associate_modal_mask {
+        position: fixed;
+        inset: 0;
+        z-index: 120;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background: rgba(0, 0, 0, 0.7);
+    }
+
+    .associate_modal {
+        width: 100%;
+        max-width: 350px;
+        padding: 24px 18px 18px;
+        border: 1px solid rgba(0, 212, 170, 0.22);
+        border-radius: 18px;
+        box-sizing: border-box;
+        background: linear-gradient(180deg, #073131 0%, #021b1b 100%);
+        box-shadow: 0 18px 48px rgba(0, 0, 0, 0.34);
+    }
+
+    .associate_modal_title {
+        color: white;
+        font-size: 20px;
+        font-weight: 700;
+        line-height: 1.2;
+        text-align: center;
+    }
+
+    .associate_modal_desc {
+        margin-top: 10px;
+        color: #a7d7d0;
+        font-size: 13px;
+        line-height: 1.6;
+        text-align: center;
+    }
+
+    .associate_modal_input_wrap {
+        display: flex;
+        align-items: center;
+        width: 100%;
+        height: 52px;
+        margin-top: 18px;
+        padding: 0 14px;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 12px;
+        box-sizing: border-box;
+        background: rgba(0, 36, 34, 0.96);
+    }
+
+    .associate_modal_input {
+        width: 100%;
+        height: 100%;
+        border: none;
+        outline: none;
+        color: white;
+        caret-color: white;
+        font-size: 14px;
+        background: transparent;
+    }
+
+    .associate_modal_tip,
+    .associate_modal_error {
+        margin-top: 10px;
+        font-size: 12px;
+        line-height: 1.5;
+    }
+
+    .associate_modal_tip {
+        color: #7aaabb;
+    }
+
+    .associate_modal_error {
+        color: #ffb4b4;
+    }
+
+    .associate_modal_actions {
+        display: flex;
+        gap: 12px;
+        margin-top: 18px;
+    }
+
+    .associate_modal_secondary,
+    .associate_modal_primary {
+        flex: 1;
+        height: 42px;
+        border: none;
+        border-radius: 12px;
+        font-size: 14px;
+        font-weight: 600;
+    }
+
+    .associate_modal_secondary {
+        color: #cfe5e5;
+        background: rgba(255, 255, 255, 0.08);
+    }
+
+    .associate_modal_primary {
+        color: white;
+        background: linear-gradient(115.03deg, #00C6FF 15.92%, #00E87A 81.85%);
     }
 
     .rewards_rules_title {
@@ -317,63 +473,62 @@
         }
 
         .history_record {
+            border: none;
+            padding: 0;
             font-size: 14px;
             color: #7AAABB;
+            background: transparent;
         }
+    }
+
+    .stake_history_list {
+        width: 350px;
+        margin: 0 auto;
+    }
+
+    .history_empty {
+        width: 350px;
+        min-height: 120px;
+        margin: 0 auto;
+        border-radius: 7px;
+        color: #7AAABB;
+        font-size: 14px;
+        line-height: 120px;
+        text-align: center;
+        background-color: #002120;
     }
 
     .new_history_wrap {
         display: flex;
+        flex-direction: column;
+        justify-content: space-between;
         width: 350px;
-        height: 250px;
-        margin: 0 auto;
+        min-height: 250px;
+        margin: 0 auto 12px;
         border-radius: 7px;
         padding: 10px;
         box-sizing: border-box;
         background-color: #002120;
 
-        .left {
+        .history_content {
             display: flex;
-            flex-direction: column;
-            justify-content: space-evenly;
-            align-items: start;
             flex: 1;
-
-            .stake_amout,
-            .dead_time {
-                p:nth-child(1) {
-                    font-size: 14px;
-                    color: white;
-                }
-
-                p:nth-child(2) {
-                    font-size: 18px;
-                    color: white;
-                    font-weight: bold;
-                }
-            }
-
-            .income_detail {
-                width: 155px;
-                height: 44px;
-                border-radius: 10px;
-                color: white;
-                line-height: 44px;
-                text-align: center;
-                background: linear-gradient(115.03deg, #00C6FF 15.92%, #00E87A 81.85%);
-            }
-
+            width: 100%;
         }
 
+        .left,
         .right {
             display: flex;
             flex-direction: column;
             justify-content: space-evenly;
             align-items: start;
             flex: 1;
+            min-width: 0;
 
             .stake_amout,
             .dead_time {
+                width: 100%;
+
                 p:nth-child(1) {
                     font-size: 14px;
                     color: white;
@@ -383,6 +538,7 @@
                     font-size: 18px;
                     color: white;
                     font-weight: bold;
+                    word-break: break-word;
                 }
 
                 .lock {
@@ -391,16 +547,19 @@
                     color: transparent !important;
                 }
             }
+        }
 
-            .income_detail {
-                width: 155px;
-                height: 44px;
-                border-radius: 10px;
-                color: #00D4AA;
-                line-height: 44px;
-                text-align: center;
-                background-color: #163B35;
-            }
+        .income_detail {
+            align-self: center;
+            width: 155px;
+            height: 44px;
+            border: none;
+            border-radius: 10px;
+            color: white;
+            font-size: 16px;
+            line-height: 44px;
+            text-align: center;
+            background: linear-gradient(115.03deg, #00C6FF 15.92%, #00E87A 81.85%);
         }
     }
 }

@@ -6,6 +6,9 @@ export default defineConfig({
   plugins: [react()],
   server: {
     host: '0.0.0.0',
+    allowedHosts: [
+      'hatchback-mundane-refinish.ngrok-free.dev'
+    ],
   },
   preview: {
     host: '0.0.0.0',

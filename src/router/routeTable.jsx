@@ -5,30 +5,25 @@ import Home from '../view/home/index.jsx'
 import Invite from '../view/invite/index.jsx'
 import Mine from '../view/mine/index.jsx'
 import Stake from '../view/stake/index.jsx'
+import StakeHistoryPage from '../view/stake/history.jsx'
 import { tabConfig } from './tabConfig.js'
 
-export const tabRoutes = [
-  {
-    ...tabConfig[0],
-    element: <Home />,
-  },
-  {
-    ...tabConfig[1],
-    element: <Stake />,
-  },
-  {
-    ...tabConfig[2],
-    element: <Invite />,
-  },
-  {
-    ...tabConfig[3],
-    element: <Assets />,
-  },
-  {
-    ...tabConfig[4],
-    element: <Mine />,
-  },
-]
+const tabElementMap = {
+  '/home': <Home />,
+  '/stake': <Stake />,
+  '/invite': <Invite />,
+  '/assets': <Assets />,
+  '/mine': <Mine />,
+}
+
+export const tabRoutes = tabConfig
+  .filter((tab) => tab?.path && tabElementMap[tab.path])
+  .map((tab) => ({
+    ...tab,
+    element: tabElementMap[tab.path],
+  }))
+
+const defaultTabPath = tabRoutes[0]?.path || '/stake'
 
 export const routeTable = [
   {
@@ -37,7 +32,7 @@ export const routeTable = [
     children: [
       {
         index: true,
-        element: <Navigate to="/home" replace />,
+        element: <Navigate to={defaultTabPath} replace />,
       },
       ...tabRoutes.map(({ path, element }) => ({
         path: path.slice(1),
@@ -45,8 +40,12 @@ export const routeTable = [
       })),
       {
         path: '*',
-        element: <Navigate to="/home" replace />,
+        element: <Navigate to={defaultTabPath} replace />,
       },
     ],
+  },
+  {
+    path: '/stake-history',
+    element: <StakeHistoryPage />,
   },
 ]

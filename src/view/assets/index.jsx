@@ -46,16 +46,16 @@ const animationFrames = Object.entries(
 const animationFrameInterval = 40;
 
 const iconList = [
-  { code: 0, src: icon1, text: "15U TT", textRemark: "价值15U的TT", textRemarkEn: "TT worth 15U" },
-  { code: 1, src: icon2, text: "20U TT", textRemark: "价值20U的TT", textRemarkEn: "TT worth 20U" },
-  { code: 2, src: icon3, text: "30U TT", textRemark: "价值30U的TT", textRemarkEn: "TT worth 30U" },
+  { code: 0, src: icon1, text: "15U TTS", textRemark: "价值15U的TTS", textRemarkEn: "TTS worth 15U" },
+  { code: 1, src: icon2, text: "20U TTS", textRemark: "价值20U的TTS", textRemarkEn: "TTS worth 20U" },
+  { code: 2, src: icon3, text: "30U TTS", textRemark: "价值30U的TTS", textRemarkEn: "TTS worth 30U" },
   { code: 3, src: icon4, text: "1000GST", textRemark: "1000枚GST", textRemarkEn: "1000 GST" },
   { code: 4, src: icon5, text: "2000GST", textRemark: "2000枚GST", textRemarkEn: "2000 GST" },
   { code: 5, src: icon6, text: "3000GST", textRemark: "3000枚GST", textRemarkEn: "3000 GST" },
-  { code: 9, src: icon10, text: "200U TT", textRemark: "价值200U的TT卡片", textRemarkEn: "TT card worth 200U" },
-  { code: 6, src: icon7, text: "500U TT", textRemark: "价值500U的TT卡片", textRemarkEn: "TT card worth 500U" },
-  { code: 7, src: icon8, text: "1000U TT", textRemark: "价值1000U的TT卡片", textRemarkEn: "TT card worth 1000U" },
-  { code: 8, src: icon9, text: "3000U TT", textRemark: "价值3000U的TT卡片", textRemarkEn: "TT card worth 3000U" },
+  { code: 9, src: icon10, text: "200U TTS", textRemark: "价值200U的TTS卡片", textRemarkEn: "TTS card worth 200U" },
+  { code: 6, src: icon7, text: "500U TTS", textRemark: "价值500U的TTS卡片", textRemarkEn: "TTS card worth 500U" },
+  { code: 7, src: icon8, text: "1000U TTS", textRemark: "价值1000U的TTS卡片", textRemarkEn: "TTS card worth 1000U" },
+  { code: 8, src: icon9, text: "3000U TTS", textRemark: "价值3000U的TTS卡片", textRemarkEn: "TTS card worth 3000U" },
 ];
 
 const defaultRecordList = [];
@@ -82,8 +82,8 @@ export default function BlindBoxPage({
   const finalNoticeText =
     noticeText ||
     (isEn
-      ? "TT Card Blind Box: 10 UTT per try, 100% chance of winning!"
-      : "TT卡片盲盒 价值10UTT一次 百分百中奖！");
+      ? "TTS Card Blind Box: 10 UTT per try, 100% chance of winning!"
+      : "TTS卡片盲盒 价值10UTT一次 百分百中奖！");
 
   useEffect(() => {
     if (!showAnimationModal) {

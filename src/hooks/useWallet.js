@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  createElement,
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   ensureBscChain,
   formatAddress,
@@ -7,21 +16,132 @@ import {
   getEthereumProvider,
   getWalletErrorMessage,
   isBscChain,
-  readTokenBalance,
   requestAccounts,
 } from '../utils/wallet.js';
+import { readStakeWalletData } from '../utils/stakehub.js';
+import { writeAuthToken } from '../utils/authToken.js';
+import {
+  authenticateMemberOnce,
+  getMemberAuthErrorMessage,
+  readStoredAssociateAddress,
+} from '../utils/member.js';
 
-export function useWallet() {
+const WalletContext = createContext(null);
+
+function useWalletController() {
   const [account, setAccount] = useState('');
   const [chainId, setChainId] = useState('');
   const [usdtBalance, setUsdtBalance] = useState('');
+  const [ttBalance, setTtBalance] = useState('');
+  const [associateAddress, setAssociateAddress] = useState('');
   const [providerReady, setProviderReady] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [memberAuth, setMemberAuth] = useState(null);
+  const [memberAuthLoading, setMemberAuthLoading] = useState(false);
+  const [memberAuthError, setMemberAuthError] = useState('');
+  const [memberNeedsAssociateAddress, setMemberNeedsAssociateAddress] = useState(false);
+  const authenticatedMemberAccountRef = useRef('');
+  const memberAuthRequestIdRef = useRef(0);
 
-  const loadUsdtBalance = useCallback(async (provider, nextAccount) => {
+  const resetMemberAuth = useCallback(() => {
+    authenticatedMemberAccountRef.current = '';
+    memberAuthRequestIdRef.current += 1;
+    setMemberAuth(null);
+    setMemberAuthLoading(false);
+    setMemberAuthError('');
+    setMemberNeedsAssociateAddress(false);
+    writeAuthToken('');
+  }, []);
+
+  const waitForMemberAssociateAddress = useCallback(() => {
+    authenticatedMemberAccountRef.current = '';
+    memberAuthRequestIdRef.current += 1;
+    setMemberAuth(null);
+    setMemberAuthLoading(false);
+    setMemberAuthError('');
+    setMemberNeedsAssociateAddress(true);
+    writeAuthToken('');
+  }, []);
+
+  const authenticateWalletMember = useCallback(async (
+    provider,
+    nextAccount,
+    associatedValue = '',
+    options = {},
+  ) => {
+    const normalizedAccount = String(nextAccount || '').trim();
+    const normalizedAccountKey = normalizedAccount.toLowerCase();
+    const normalizedAssociatedValue = String(associatedValue || '').trim();
+
+    if (!provider || !normalizedAccountKey) {
+      resetMemberAuth();
+      return null;
+    }
+
+    if (
+      !normalizedAssociatedValue &&
+      authenticatedMemberAccountRef.current === normalizedAccountKey
+    ) {
+      return null;
+    }
+
+    const requestId = memberAuthRequestIdRef.current + 1;
+    memberAuthRequestIdRef.current = requestId;
+    setMemberAuth(null);
+    setMemberAuthLoading(true);
+    setMemberAuthError('');
+    if (!normalizedAssociatedValue) {
+      setMemberNeedsAssociateAddress(false);
+    }
+
+    try {
+      const nextMemberAuth = await authenticateMemberOnce(provider, normalizedAccount, {
+        associatedValue: normalizedAssociatedValue,
+      });
+      if (memberAuthRequestIdRef.current !== requestId) {
+        return null;
+      }
+
+      if (nextMemberAuth?.needsAssociatedValue) {
+        authenticatedMemberAccountRef.current = '';
+        setMemberAuth(nextMemberAuth);
+        setMemberNeedsAssociateAddress(true);
+        return nextMemberAuth;
+      }
+
+      authenticatedMemberAccountRef.current = normalizedAccountKey;
+      setMemberAuth(nextMemberAuth);
+      setMemberNeedsAssociateAddress(false);
+      return nextMemberAuth;
+    } catch (authError) {
+      if (memberAuthRequestIdRef.current !== requestId) {
+        return null;
+      }
+
+      authenticatedMemberAccountRef.current = '';
+      setMemberAuth(null);
+      setMemberNeedsAssociateAddress(Boolean(normalizedAssociatedValue));
+      const errorMessage = getMemberAuthErrorMessage(authError);
+      setMemberAuthError(errorMessage);
+      setError(errorMessage);
+      if (options.throwOnError) {
+        throw authError;
+      }
+      return null;
+    } finally {
+      if (memberAuthRequestIdRef.current === requestId) {
+        setMemberAuthLoading(false);
+      }
+    }
+  }, [resetMemberAuth]);
+
+  const loadWalletData = useCallback(async (provider, nextAccount) => {
     if (!provider || !nextAccount) {
       setUsdtBalance('');
+      setTtBalance('');
+      setAssociateAddress('');
+      resetMemberAuth();
       return;
     }
 
@@ -29,14 +149,29 @@ export function useWallet() {
     setError('');
 
     try {
-      const balance = await readTokenBalance(provider, nextAccount);
-      setUsdtBalance(balance.formatted);
+      const walletData = await readStakeWalletData(provider, nextAccount);
+      setUsdtBalance(walletData.usdtBalance);
+      setTtBalance(walletData.ttBalance);
+      setAssociateAddress(walletData.associateAddress);
+
+      const storedAssociateAddress = readStoredAssociateAddress(nextAccount);
+      const memberAssociateAddress = walletData.associateAddress || storedAssociateAddress;
+
+      if (memberAssociateAddress) {
+        void authenticateWalletMember(provider, nextAccount, memberAssociateAddress);
+      } else {
+        waitForMemberAssociateAddress();
+      }
     } catch (walletError) {
       setError(getWalletErrorMessage(walletError));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [
+    authenticateWalletMember,
+    resetMemberAuth,
+    waitForMemberAssociateAddress,
+  ]);
 
   const loadConnectedWallet = useCallback(async () => {
     const provider = getEthereumProvider();
@@ -46,6 +181,9 @@ export function useWallet() {
       setAccount('');
       setChainId('');
       setUsdtBalance('');
+      setTtBalance('');
+      setAssociateAddress('');
+      resetMemberAuth();
       return;
     }
 
@@ -60,14 +198,17 @@ export function useWallet() {
       setChainId(nextChainId);
 
       if (nextAccount && isBscChain(nextChainId)) {
-        await loadUsdtBalance(provider, nextAccount);
+        await loadWalletData(provider, nextAccount);
       } else {
         setUsdtBalance('');
+        setTtBalance('');
+        setAssociateAddress('');
+        resetMemberAuth();
       }
     } catch (walletError) {
       setError(getWalletErrorMessage(walletError));
     }
-  }, [loadUsdtBalance]);
+  }, [loadWalletData, resetMemberAuth]);
 
   const connect = useCallback(async () => {
     const provider = getEthereumProvider();
@@ -88,6 +229,9 @@ export function useWallet() {
       if (!nextAccount) {
         setAccount('');
         setUsdtBalance('');
+        setTtBalance('');
+        setAssociateAddress('');
+        resetMemberAuth();
         setError('没有获取到钱包地址');
         return;
       }
@@ -98,26 +242,35 @@ export function useWallet() {
       setChainId(nextChainId);
 
       if (isBscChain(nextChainId)) {
-        const balance = await readTokenBalance(provider, nextAccount);
-        setUsdtBalance(balance.formatted);
+        await loadWalletData(provider, nextAccount);
       } else {
         setUsdtBalance('');
+        setTtBalance('');
+        setAssociateAddress('');
+        resetMemberAuth();
       }
     } catch (walletError) {
       setError(getWalletErrorMessage(walletError));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [loadWalletData, resetMemberAuth]);
 
   const refresh = useCallback(async () => {
     await loadConnectedWallet();
   }, [loadConnectedWallet]);
 
+  const authenticateMemberWithAssociateAddress = useCallback(async (associatedValue) => {
+    const provider = getEthereumProvider();
+    return authenticateWalletMember(provider, account, associatedValue, {
+      throwOnError: true,
+    });
+  }, [account, authenticateWalletMember]);
+
   useEffect(() => {
     const provider = getEthereumProvider();
     const timer = window.setTimeout(() => {
-      loadConnectedWallet();
+      void connect();
     }, 0);
 
     if (!provider?.on) {
@@ -138,7 +291,7 @@ export function useWallet() {
       provider.removeListener?.('accountsChanged', handleWalletChange);
       provider.removeListener?.('chainChanged', handleWalletChange);
     };
-  }, [loadConnectedWallet]);
+  }, [connect, loadConnectedWallet]);
 
   return useMemo(
     () => ({
@@ -149,20 +302,49 @@ export function useWallet() {
       isBsc: isBscChain(chainId),
       providerReady,
       usdtBalance,
+      ttBalance,
+      associateAddress,
+      memberAuth,
+      memberAuthLoading,
+      memberAuthError,
+      memberNeedsAssociateAddress,
       loading,
       error,
       connect,
       refresh,
+      authenticateMemberWithAssociateAddress,
     }),
     [
       account,
       chainId,
       providerReady,
       usdtBalance,
+      ttBalance,
+      associateAddress,
+      memberAuth,
+      memberAuthLoading,
+      memberAuthError,
+      memberNeedsAssociateAddress,
       loading,
       error,
       connect,
       refresh,
+      authenticateMemberWithAssociateAddress,
     ],
   );
+}
+
+export function WalletProvider({ children }) {
+  const value = useWalletController();
+  return createElement(WalletContext.Provider, { value }, children);
+}
+
+export function useWallet() {
+  const context = useContext(WalletContext);
+
+  if (!context) {
+    throw new Error('useWallet must be used within a WalletProvider');
+  }
+
+  return context;
 }

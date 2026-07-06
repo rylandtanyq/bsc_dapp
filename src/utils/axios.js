@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { getAuthHeaders } from './authToken.js';
 
 async function createAxios(type, url, data) {
     if (type.toLocaleString() === 'get') {
@@ -23,7 +24,8 @@ async function createAxios(type, url, data) {
 
 function getAxios(url, data = {}, res, rej) {
     axios.get(url, {
-        params: data
+        params: data,
+        headers: getAuthHeaders(),
     }).then(({ data }) => {
         res(data)
     }).catch(err => {
@@ -32,7 +34,9 @@ function getAxios(url, data = {}, res, rej) {
 }
 
 function postAxios(url, data = {}, res, rej) {
-    axios.post(url, data).then(({ data }) => {
+    axios.post(url, data, {
+        headers: getAuthHeaders(),
+    }).then(({ data }) => {
         res(data)
     }).catch(err => {
         rej(err)
@@ -41,7 +45,8 @@ function postAxios(url, data = {}, res, rej) {
 
 function deleteAxios(url, data = {}, res, rej) {
     axios.delete(url, {
-        params: data
+        params: data,
+        headers: getAuthHeaders(),
     }).then(({ data }) => {
         res(data)
     }).catch(err => {
@@ -50,7 +55,9 @@ function deleteAxios(url, data = {}, res, rej) {
 }
 
 function putAxios(url, data = {}, res, rej) {
-    axios.put(url, data).then(({ data }) => {
+    axios.put(url, data, {
+        headers: getAuthHeaders(),
+    }).then(({ data }) => {
         res(data)
     }).catch(err => {
         rej(err)
