@@ -43,6 +43,7 @@ function useWalletController() {
   const [memberNeedsAssociateAddress, setMemberNeedsAssociateAddress] = useState(false);
   const authenticatedMemberAccountRef = useRef('');
   const memberAuthRequestIdRef = useRef(0);
+  const walletDataRequestIdRef = useRef(0);
 
   const resetMemberAuth = useCallback(() => {
     authenticatedMemberAccountRef.current = '';
@@ -91,6 +92,7 @@ function useWalletController() {
     setMemberAuth(null);
     setMemberAuthLoading(true);
     setMemberAuthError('');
+    writeAuthToken('');
     if (!normalizedAssociatedValue) {
       setMemberNeedsAssociateAddress(false);
     }
@@ -113,6 +115,7 @@ function useWalletController() {
       authenticatedMemberAccountRef.current = normalizedAccountKey;
       setMemberAuth(nextMemberAuth);
       setMemberNeedsAssociateAddress(false);
+      writeAuthToken(nextMemberAuth?.token || '');
       return nextMemberAuth;
     } catch (authError) {
       if (memberAuthRequestIdRef.current !== requestId) {
@@ -137,6 +140,9 @@ function useWalletController() {
   }, [resetMemberAuth]);
 
   const loadWalletData = useCallback(async (provider, nextAccount) => {
+    const requestId = walletDataRequestIdRef.current + 1;
+    walletDataRequestIdRef.current = requestId;
+
     if (!provider || !nextAccount) {
       setUsdtBalance('');
       setTtBalance('');
@@ -150,6 +156,10 @@ function useWalletController() {
 
     try {
       const walletData = await readStakeWalletData(provider, nextAccount);
+      if (walletDataRequestIdRef.current !== requestId) {
+        return;
+      }
+
       setUsdtBalance(walletData.usdtBalance);
       setTtBalance(walletData.ttBalance);
       setAssociateAddress(walletData.associateAddress);
@@ -163,9 +173,13 @@ function useWalletController() {
         waitForMemberAssociateAddress();
       }
     } catch (walletError) {
-      setError(getWalletErrorMessage(walletError));
+      if (walletDataRequestIdRef.current === requestId) {
+        setError(getWalletErrorMessage(walletError));
+      }
     } finally {
-      setLoading(false);
+      if (walletDataRequestIdRef.current === requestId) {
+        setLoading(false);
+      }
     }
   }, [
     authenticateWalletMember,
@@ -178,6 +192,7 @@ function useWalletController() {
     setProviderReady(Boolean(provider));
 
     if (!provider) {
+      walletDataRequestIdRef.current += 1;
       setAccount('');
       setChainId('');
       setUsdtBalance('');
@@ -200,6 +215,7 @@ function useWalletController() {
       if (nextAccount && isBscChain(nextChainId)) {
         await loadWalletData(provider, nextAccount);
       } else {
+        walletDataRequestIdRef.current += 1;
         setUsdtBalance('');
         setTtBalance('');
         setAssociateAddress('');
@@ -227,6 +243,7 @@ function useWalletController() {
       const nextAccount = accounts?.[0] || '';
 
       if (!nextAccount) {
+        walletDataRequestIdRef.current += 1;
         setAccount('');
         setUsdtBalance('');
         setTtBalance('');
@@ -244,6 +261,7 @@ function useWalletController() {
       if (isBscChain(nextChainId)) {
         await loadWalletData(provider, nextAccount);
       } else {
+        walletDataRequestIdRef.current += 1;
         setUsdtBalance('');
         setTtBalance('');
         setAssociateAddress('');

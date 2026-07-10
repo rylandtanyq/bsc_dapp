@@ -1,6 +1,6 @@
 import createAxios from "./axios";
 
-export const baseURL = 'http://172.20.157.65:18080'
+export const baseURL = 'http://172.20.157.32:18080'
 
 
 // 我的页面邀请数据
@@ -9,6 +9,13 @@ export const getInviteSummary = (address) => createAxios('get', `${baseURL}/stak
 // 我的邀请列表
 export const queryPageInviteStakeOrder = (pageParams = {}, queryParams = {}) =>
     createAxios('get', `${baseURL}/stakeHub/queryPageInviteStakeOrder`, {
+        ...pageParams,
+        ...queryParams,
+    });
+
+// 质押记录
+export const queryPageStakeOrder = (pageParams = {}, queryParams = {}) =>
+    createAxios('get', `${baseURL}/stakeHub/queryStakeOrder`, {
         ...pageParams,
         ...queryParams,
     });

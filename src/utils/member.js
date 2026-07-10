@@ -1,5 +1,4 @@
 import { isAddress } from 'ethers';
-import { writeAuthToken } from './authToken.js';
 import {
   enroll,
   isEnrolledAddress,
@@ -220,7 +219,7 @@ export async function authenticateMember(provider, walletAddress, options = {}) 
   if (!enrolled) {
     enrollResult = await enroll({
       walletAddress: normalizedAddress,
-      associatedValue: "888888",
+      associatedValue,
       signature,
     });
   }
@@ -231,7 +230,6 @@ export async function authenticateMember(provider, walletAddress, options = {}) 
   });
   const token = readTokenFromSignInResult(signInResult);
 
-  writeAuthToken(token);
   writeMemberAuthRecord(normalizedAddress, signInResult, token);
 
   return {

@@ -15,6 +15,7 @@ import {
   queryPageInviteStakeOrder,
 } from '../../utils/axios_url.js';
 import { useWallet } from '../../hooks/useWallet.js';
+import copy from 'copy-to-clipboard';
 
 const DEFAULT_PAGE_SIZE = 10;
 const DEFAULT_INVITE_SUMMARY = {
@@ -44,6 +45,78 @@ function pickFirstString(...values) {
 
   return '';
 }
+
+let copyToastTimer = null;
+
+function showCopyToast(content) {
+  if (typeof document === 'undefined') {
+    return;
+  }
+
+  let toastElement = document.getElementById('mine-copy-toast');
+
+  if (!toastElement) {
+    toastElement = document.createElement('div');
+    toastElement.id = 'mine-copy-toast';
+    document.body.appendChild(toastElement);
+  }
+
+  toastElement.textContent = content;
+  Object.assign(toastElement.style, {
+    position: 'fixed',
+    left: '50%',
+    top: '45%',
+    transform: 'translate(-50%, -50%)',
+    zIndex: '99999',
+    maxWidth: '80vw',
+    padding: '10px 16px',
+    borderRadius: '8px',
+    background: 'rgba(0, 0, 0, 0.78)',
+    color: '#fff',
+    fontSize: '14px',
+    lineHeight: '20px',
+    textAlign: 'center',
+    pointerEvents: 'none',
+    opacity: '1',
+    transition: 'opacity 0.2s ease',
+  });
+
+  if (copyToastTimer) {
+    window.clearTimeout(copyToastTimer);
+  }
+
+  copyToastTimer = window.setTimeout(() => {
+    toastElement.style.opacity = '0';
+  }, 2000);
+}
+
+const copyAddressFn = async (value) => {
+  const copyText = String(value || '').trim();
+
+  if (!copyText) {
+    showCopyToast('复制失败');
+    return;
+  }
+
+  let copied = false;
+
+  try {
+    copied = copy(copyText);
+  } catch (error) {
+    console.log(error, 'copy-to-clipboard failed');
+  }
+
+  try {
+    if (!copied && typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(copyText);
+      copied = true;
+    }
+  } catch (error) {
+    console.log(error, 'clipboard writeText failed');
+  }
+
+  showCopyToast(copied ? '复制成功' : '复制失败');
+};
 
 function normalizeInviteOrderItem(item, index) {
   const stakeAddress = pickFirstString(
@@ -184,6 +257,10 @@ function Index() {
   const displayedInviteOrderTotalPages = account ? inviteOrderTotalPages : 1;
   const displayedInviteOrderError = account ? inviteOrderError : '';
   const walletAvatar = getWalletAvatar(account);
+  const inviteCodeValue = pickFirstString(inviteCode?.inviteCode, inviteCode?.code);
+  const inviteLink = inviteCodeValue
+    ? `https://ttdapp.com/?code=${encodeURIComponent(inviteCodeValue)}`
+    : '';
 
   function formatAddress(value, start = 4, end = 4) {
     if (!value) return ''
@@ -319,7 +396,7 @@ function Index() {
 
     meInfo().then(({ result }) => {
       setInviteCode(result);
-    }).catch((e) => { })
+    }).catch(() => { })
   }, [memberToken])
 
   const handlePrevPage = () => {
@@ -340,11 +417,7 @@ function Index() {
           <p className={Styles.my_invate_code}>我的地址</p>
           <div className={Styles.invite_code}>
             <span className={Styles.code}>{formatAddress(account)}</span>
-            {/* <div className={Styles.copy}>
-              <i className="iconfont icon-fuzhi"></i>
-              <span className={Styles.copy_text}>复制</span>
-            </div> */}
-            <div className={Styles.copy_button}>
+            <div className={Styles.copy_button} onClick={() => copyAddressFn(account)}>
               <i className="iconfont icon-fuzhi"></i>
               <span className={Styles.copy_button_text}>复制</span>
             </div>
@@ -354,8 +427,8 @@ function Index() {
       <div className={Styles.invited_rewards}>
         <div className={Styles.invited_left}>
           <p className={Styles.title}>邀请奖励</p>
-          <p className={Styles.link}>https://ttdapp.com/?code={inviteCode.inviteCode}</p>
-          <div className={Styles.copy_button}>
+          <p className={Styles.link} onClick={() => copyAddressFn(inviteLink)}>{inviteLink}</p>
+          <div className={Styles.copy_button} onClick={() => copyAddressFn(inviteLink)}>
             <i className="iconfont icon-fuzhi"></i>
             <span className={Styles.copy_button_text}>复制</span>
           </div>
@@ -379,7 +452,7 @@ function Index() {
       <div className={Styles.invide_data}>
         <div className={Styles.invide_data_child}>
           <div className={Styles.text}>邀请人数</div>
-          <div className={Styles.data}><span className={Styles.num}>{displayedInviteSummaryData.inviteAmount}</span>人</div>
+          <div className={Styles.data}><span className={Styles.num}>{inviteCode.directlyChildrenAmount}</span>人</div>
         </div>
         <div className={Styles.invide_data_child}>
           <div className={Styles.text}>有效质押人数</div>
@@ -394,7 +467,7 @@ function Index() {
           <div className={`${Styles.data} ${Styles.data_green}`}><span className={Styles.num}>{displayedInviteSummaryData.yesterdayRewardAmount}</span>TTS</div>
         </div>
       </div>
-      <div className={Styles.rewards_rules_title}>我的邀请列表</div>
+      <div className={Styles.rewards_rules_title}>我的邀请收益</div>
       <div className={Styles.invide_list}>
         <div className={Styles.list_toolbar}>
           <div className={Styles.page_text}>{`第 ${requestPageNo}/${displayedInviteOrderTotalPages} 页 · 共 ${displayedInviteOrderTotal} 条`}</div>
@@ -402,7 +475,7 @@ function Index() {
         <div className={Styles.list_title}>
           <div className={Styles.address}>地址</div>
           <div className={Styles.recharge_amount}>充值金额</div>
-          <div className={Styles.refund_amount}>返还金额</div>
+          <div className={Styles.refund_amount}>返还金额(TTS)</div>
         </div>
         {!account && (
           <div className={Styles.list_empty}>连接钱包后查看邀请列表</div>
