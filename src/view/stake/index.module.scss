@@ -561,5 +561,10 @@
             text-align: center;
             background: linear-gradient(115.03deg, #00C6FF 15.92%, #00E87A 81.85%);
         }
+
+        .income_detail:disabled {
+            background: #4F6463;
+            color: #B7C6C5;
+        }
     }
 }

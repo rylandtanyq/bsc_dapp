@@ -60,7 +60,9 @@
 .error,
 .summary,
 .empty_state,
-.list {
+.list,
+.list_toolbar,
+.list_pager {
     width: 350px;
     margin-left: auto;
     margin-right: auto;
@@ -97,6 +99,19 @@
     margin-top: 8px;
     color: white;
     font-size: 18px;
+}
+
+.list_toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    margin-top: 12px;
+}
+
+.page_text {
+    color: #7AAABB;
+    font-size: 12px;
+    text-align: right;
 }
 
 .empty_state {
@@ -191,4 +206,27 @@
     color: white;
     font-size: 13px;
     text-align: right;
+}
+
+.list_pager {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 12px;
+}
+
+.pager_button {
+    flex: 1;
+    height: 32px;
+    border: none;
+    border-radius: 16px;
+    background: linear-gradient(135deg, #00C6FF 0%, #00E87A 100%);
+    color: #001B1A;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.pager_button:disabled {
+    background: #123837;
+    color: #5B7E7E;
 }

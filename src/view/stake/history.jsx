@@ -1,18 +1,23 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useWallet } from '../../hooks/useWallet.js';
-import { readStakeOrders } from '../../utils/stakehub.js';
 import {
-  getEthereumProvider,
-  getWalletErrorMessage,
-} from '../../utils/wallet.js';
+  getStakeErrorMessage,
+  readStakeOrderPage,
+} from '../../utils/stakehub.js';
 import Styles from './history.module.scss';
+
+const DEFAULT_PAGE_SIZE = 10;
 
 function StakeHistoryPage() {
   const navigate = useNavigate();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [requestPageNo, setRequestPageNo] = useState(1);
+  const [requestPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [totalAmount, setTotalAmount] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
   const {
     account,
     shortAccount,
@@ -25,19 +30,16 @@ function StakeHistoryPage() {
     if (!account) {
       setOrders([]);
       setError('');
+      setTotalAmount(0);
+      setTotalPages(1);
       return;
     }
 
     if (!isBsc) {
       setOrders([]);
       setError('请切换到 BSC 后查看记录');
-      return;
-    }
-
-    const provider = getEthereumProvider();
-    if (!provider) {
-      setOrders([]);
-      setError('请在钱包内打开 DApp, 或安装支持 EIP-1193 的钱包');
+      setTotalAmount(0);
+      setTotalPages(1);
       return;
     }
 
@@ -45,14 +47,27 @@ function StakeHistoryPage() {
     setError('');
 
     try {
-      const nextOrders = await readStakeOrders(provider, account);
-      setOrders(nextOrders);
+      const pageData = await readStakeOrderPage(account, {
+        requestPageNo,
+        requestPageSize,
+        stakeStatus: 1,
+      });
+      setOrders(pageData.list);
+      setTotalAmount(pageData.total);
+      setTotalPages(pageData.totalPages);
+
+      if (requestPageNo > pageData.totalPages) {
+        setRequestPageNo(pageData.totalPages);
+      }
     } catch (historyError) {
-      setError(getWalletErrorMessage(historyError));
+      setOrders([]);
+      setTotalAmount(0);
+      setTotalPages(1);
+      setError(getStakeErrorMessage(historyError));
     } finally {
       setLoading(false);
     }
-  }, [account, isBsc]);
+  }, [account, isBsc, requestPageNo, requestPageSize]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -71,6 +86,16 @@ function StakeHistoryPage() {
     }
 
     await loadOrders();
+  };
+
+  const displayedTotalPages = Math.max(1, totalPages);
+
+  const handlePrevPage = () => {
+    setRequestPageNo((currentPageNo) => Math.max(1, currentPageNo - 1));
+  };
+
+  const handleNextPage = () => {
+    setRequestPageNo((currentPageNo) => Math.min(displayedTotalPages, currentPageNo + 1));
   };
 
   const actionText = account
@@ -110,13 +135,19 @@ function StakeHistoryPage() {
       <div className={Styles.summary}>
         <div className={Styles.summary_item}>
           <span>订单数</span>
-          <strong>{orders.length}</strong>
+          <strong>{totalAmount}</strong>
         </div>
         <div className={Styles.summary_item}>
           <span>记录范围</span>
           <strong>当前钱包</strong>
         </div>
       </div>
+
+      {account && isBsc && (
+        <div className={Styles.list_toolbar}>
+          <div className={Styles.page_text}>{`第 ${requestPageNo}/${displayedTotalPages} 页 · 共 ${totalAmount} 条`}</div>
+        </div>
+      )}
 
       {!account && !walletLoading && (
         <div className={Styles.empty_state}>
@@ -132,7 +163,7 @@ function StakeHistoryPage() {
 
       {loading && (
         <div className={Styles.empty_state}>
-          <p>正在读取链上记录...</p>
+          <p>正在读取质押记录...</p>
         </div>
       )}
 
@@ -146,7 +177,7 @@ function StakeHistoryPage() {
               </div>
               <span
                 className={`${Styles.status} ${
-                  order.redeemStatus === 1 ? Styles.done : ''
+                  order.stakeStatus === 1 ? Styles.done : ''
                 }`}
               >
                 {order.statusText}
@@ -185,6 +216,27 @@ function StakeHistoryPage() {
           </article>
         ))}
       </div>
+
+      {account && isBsc && (
+        <div className={Styles.list_pager}>
+          <button
+            type="button"
+            className={Styles.pager_button}
+            onClick={handlePrevPage}
+            disabled={loading || requestPageNo <= 1}
+          >
+            上一页
+          </button>
+          <button
+            type="button"
+            className={Styles.pager_button}
+            onClick={handleNextPage}
+            disabled={loading || requestPageNo >= displayedTotalPages}
+          >
+            下一页
+          </button>
+        </div>
+      )}
     </div>
   );
 }

@@ -7,6 +7,7 @@ import {
   parseUnits,
 } from 'ethers';
 import stakeHubAbi from './abi.json';
+import { queryPageStakeOrder } from './axios_url.js';
 import {
   BSC_USDT_ADDRESS,
   ensureBscChain,
@@ -14,11 +15,11 @@ import {
   getWalletErrorMessage,
 } from './wallet.js';
 
-export const BSC_TT_ADDRESS = '0x03448C0ACd95b109F027E288f12e9A66A0a2Cf16';
-export const BSC_STAKEHUB_ADDRESS = '0x4978b85734B4e445E4ee5dBE07da402d293e3b5E';
-export const BSC_ASSETHUB_ADDRESS = '0x0E187d1A8a295b8D70A156959b0Faf0F998A3fEB';
+export const BSC_TT_ADDRESS = '0x9b3123abef0d0facc269902764851512f7b26d55';
+export const BSC_STAKEHUB_ADDRESS = '0x1b07a437a0a1c69e757a53d35040f096800bc406';
+export const BSC_ASSETHUB_ADDRESS = '0xbe31d9317c2bbfd08b6d6ade6ccfcbe1b35b511d';
 export const MIN_STAKE_AMOUNT = '1';
-export const DEFAULT_STAKE_SLIPPAGE = 1n;
+export const DEFAULT_STAKE_SLIPPAGE = 900n;
 export const DEFAULT_STAKE_DEADLINE_WINDOW = 60n;
 export const ZERO_ADDRESS = ZeroAddress;
 export const STAKE_TYPE_USDT = 0;
@@ -56,6 +57,18 @@ function getStakeMethodName(stakeType) {
   return isTtsStakeType(stakeType) ? 'stakeForTT' : 'stakeForUSDT';
 }
 
+function getStakeLimitMethodNames(stakeType) {
+  return isTtsStakeType(stakeType)
+    ? {
+      minimum: 'minimumStakeForTTAmount',
+      maximum: 'maximumStakeForTTAmount',
+    }
+    : {
+      minimum: 'minimumStakeForUSDTAmount',
+      maximum: 'maximumStakeForUSDTAmount',
+    };
+}
+
 function isTtsStakeType(stakeType) {
   return String(stakeType || '').toUpperCase() === TTS_SYMBOL || String(stakeType || '').toUpperCase() === 'TT';
 }
@@ -66,6 +79,10 @@ function normalizeZeroAddress(value) {
 
 function getNormalizedAmountInput(value) {
   return sanitizeAmountInput(value).replace(/\.$/, '');
+}
+
+function formatStakeLimitAmount(value, decimals) {
+  return trimFormattedAmount(formatUnits(value, decimals));
 }
 
 async function readTokenSnapshot(browserProvider, account, tokenAddress) {
@@ -81,12 +98,6 @@ async function readTokenSnapshot(browserProvider, account, tokenAddress) {
     decimals,
     formatted: trimFormattedAmount(formatUnits(raw, decimals)),
   };
-}
-
-async function readTokenDecimals(browserProvider, tokenAddress) {
-  const tokenContract = new Contract(tokenAddress, ERC20_ABI, browserProvider);
-  const decimalsValue = await tokenContract.decimals();
-  return Number(decimalsValue);
 }
 
 async function readBoundAssociateAddress(stakeHubContract, account) {
@@ -154,6 +165,11 @@ function getStakeTokenSymbolByType(stakeType) {
   return Number(stakeType) === STAKE_TYPE_TT ? TTS_SYMBOL : 'USDT';
 }
 
+function getNormalizedStakeType(stakeType) {
+  const numericStakeType = Number(stakeType);
+  return Number.isFinite(numericStakeType) ? numericStakeType : STAKE_TYPE_USDT;
+}
+
 function formatDateTime(timestamp) {
   const time = Number(timestamp || 0);
   if (!time) return '--';
@@ -178,6 +194,208 @@ function getOrderStatusLabel(redeemStatus, availableRedeemTime) {
   }
 
   return '锁仓中';
+}
+
+function getStakeOrderList(payload) {
+  const result = payload?.result ?? payload ?? {};
+  const pageContainer = [result?.page, result?.data, result].find(
+    (value) => value && typeof value === 'object',
+  ) || {};
+
+  return [
+    Array.isArray(pageContainer) ? pageContainer : null,
+    pageContainer?.array,
+    pageContainer?.records,
+    pageContainer?.list,
+    pageContainer?.rows,
+    pageContainer?.items,
+    result?.data,
+    result?.array,
+    result?.records,
+    result?.list,
+    result?.rows,
+    result?.items,
+  ].find(Array.isArray) || [];
+}
+
+function pickFirstNumber(...values) {
+  for (const value of values) {
+    const numericValue = Number(value);
+    if (Number.isFinite(numericValue)) {
+      return numericValue;
+    }
+  }
+
+  return 0;
+}
+
+function normalizeStakeOrderPage(payload, fallbackPageNo, fallbackPageSize) {
+  const result = payload?.result ?? payload ?? {};
+  const pageContainer = [result?.page, result?.data, result].find(
+    (value) => value && typeof value === 'object' && !Array.isArray(value),
+  ) || {};
+  const rawList = getStakeOrderList(payload);
+  const pageNo = Math.max(1, pickFirstNumber(
+    pageContainer?.currentPageNo,
+    pageContainer?.requestPageNo,
+    pageContainer?.pageNo,
+    pageContainer?.pageNum,
+    pageContainer?.current,
+    result?.currentPageNo,
+    result?.requestPageNo,
+    result?.pageNo,
+    fallbackPageNo,
+  ));
+  const pageSize = Math.max(1, pickFirstNumber(
+    pageContainer?.currentPageSize,
+    pageContainer?.requestPageSize,
+    pageContainer?.pageSize,
+    pageContainer?.size,
+    result?.currentPageSize,
+    result?.requestPageSize,
+    result?.pageSize,
+    fallbackPageSize,
+  ));
+  const total = pickFirstNumber(
+    pageContainer?.totalAmount,
+    pageContainer?.total,
+    pageContainer?.totalCount,
+    pageContainer?.count,
+    result?.totalAmount,
+    result?.total,
+    result?.totalCount,
+    rawList.length,
+  );
+  const totalPages = Math.max(
+    1,
+    pickFirstNumber(
+      pageContainer?.totalPage,
+      pageContainer?.pages,
+      pageContainer?.totalPages,
+      pageContainer?.pageCount,
+      result?.totalPage,
+      result?.pages,
+      result?.totalPages,
+      Math.ceil(total / pageSize),
+    ),
+  );
+
+  return {
+    list: rawList
+      .map(normalizeStakeOrder)
+      .sort((left, right) => right.orderNo - left.orderNo),
+    total,
+    pageNo,
+    pageSize,
+    totalPages,
+  };
+}
+
+function normalizeTimestampSeconds(value) {
+  if (value === undefined || value === null || value === '') {
+    return 0;
+  }
+
+  if (Array.isArray(value)) {
+    const [
+      year,
+      month = 1,
+      day = 1,
+      hour = 0,
+      minute = 0,
+      second = 0,
+    ] = value.map(Number);
+
+    if ([year, month, day, hour, minute, second].every(Number.isFinite)) {
+      return Math.floor(new Date(year, month - 1, day, hour, minute, second).getTime() / 1000);
+    }
+
+    return 0;
+  }
+
+  if (typeof value === 'number') {
+    return value > 100000000000 ? Math.floor(value / 1000) : Math.floor(value);
+  }
+
+  const textValue = String(value).trim();
+  if (!textValue) {
+    return 0;
+  }
+
+  const numericValue = Number(textValue);
+  if (Number.isFinite(numericValue)) {
+    return numericValue > 100000000000 ? Math.floor(numericValue / 1000) : Math.floor(numericValue);
+  }
+
+  const parsedTime = Date.parse(textValue);
+  return Number.isFinite(parsedTime) ? Math.floor(parsedTime / 1000) : 0;
+}
+
+function formatDateTimeValue(value) {
+  return formatDateTime(normalizeTimestampSeconds(value));
+}
+
+function formatApiAmount(value, fractionDigits = 6) {
+  if (value === undefined || value === null || value === '') {
+    return '0';
+  }
+
+  const textValue = String(value).trim();
+  if (!textValue) {
+    return '0';
+  }
+
+  if (/e/iu.test(textValue)) {
+    const numericValue = Number(textValue);
+    return Number.isFinite(numericValue)
+      ? trimTrailingZeros(numericValue.toFixed(fractionDigits))
+      : textValue;
+  }
+
+  return formatBalanceDisplay(textValue, fractionDigits);
+}
+
+function normalizeStakeOrder(order, index) {
+  const stakeType = getNormalizedStakeType(order?.stakeType);
+  const stakeStatus = Number(order?.stakeStatus ?? (order?.redeemed ? 1 : 0));
+  const availableRedeemTime = normalizeTimestampSeconds(order?.availableRedeemTime);
+  const stakeTime = normalizeTimestampSeconds(order?.stakeTime);
+  const redeemedTime = normalizeTimestampSeconds(order?.redeemedTime);
+  const orderNo = Number(order?.stakeOrderId ?? order?.orderNo ?? order?.id ?? index + 1);
+
+  return {
+    id: order?.stakeOrderId ?? order?.orderNo ?? order?.id ?? `${order?.stakeAddress || 'stake'}-${index}`,
+    orderNo,
+    stakeOrderId: orderNo,
+    stakeType,
+    tokenSymbol: getStakeTokenSymbolByType(stakeType),
+    stakeAddress: order?.stakeAddress || '',
+    stakeAmount: formatApiAmount(order?.stakeAmount),
+    stakeValue: formatApiAmount(order?.stakeValue),
+    stakeDays: Number(order?.stakeDays || 0),
+    preFeeAmount: formatApiAmount(order?.preFeeAmount),
+    addedTTAmount: formatApiAmount(order?.addedTTAmount),
+    addedUSTTAmount: formatApiAmount(order?.addedUSTTAmount),
+    liquidityTokenAmount: formatApiAmount(order?.liquidityTokenAmount, 6),
+    associatedAddress: order?.associatedAddress || '',
+    associatedRewardTokenAmount: formatApiAmount(order?.associatedRewardTokenAmount),
+    interestValue: formatApiAmount(order?.interestValue),
+    interestTokenAmount: formatApiAmount(order?.interestTokenAmount),
+    redeemedUSDTAmount: formatApiAmount(order?.redeemedUSDTAmount),
+    redeemedTTAmount: formatApiAmount(order?.redeemedTTAmount),
+    stakeStatus,
+    redeemStatus: stakeStatus,
+    redeemed: Boolean(order?.redeemed) || stakeStatus === 1,
+    statusText: getOrderStatusLabel(stakeStatus, availableRedeemTime),
+    stakeTime,
+    stakeTimeText: formatDateTimeValue(order?.stakeTime),
+    availableRedeemTime,
+    availableRedeemTimeText: formatDateTimeValue(order?.availableRedeemTime),
+    redeemedTime,
+    redeemedTimeText: formatDateTimeValue(order?.redeemedTime),
+    createTimeText: formatDateTimeValue(order?.createTime),
+    raw: order,
+  };
 }
 
 function trimTrailingZeros(value) {
@@ -241,41 +459,49 @@ export async function readStakeWalletData(provider, account) {
   };
 }
 
-export async function readStakeOrders(provider, account) {
-  if (!provider || !account) {
-    return [];
+export async function readStakeOrderPage(account, options = {}) {
+  const {
+    requestPageNo = 1,
+    requestPageSize = 100,
+    stakeStatus,
+    stakeType,
+  } = options;
+
+  if (!account) {
+    return {
+      list: [],
+      total: 0,
+      pageNo: requestPageNo,
+      pageSize: requestPageSize,
+      totalPages: 1,
+    };
   }
 
-  const browserProvider = createBrowserProvider(provider);
-  const stakeHubContract = createStakeHubContract(browserProvider);
-  const [orders, usdtDecimals, ttDecimals] = await Promise.all([
-    stakeHubContract.getStakeOrders(account),
-    readTokenDecimals(browserProvider, BSC_USDT_ADDRESS),
-    readTokenDecimals(browserProvider, BSC_TT_ADDRESS),
-  ]);
+  const queryParams = { address: account };
 
-  return [...orders]
-    .map((order) => {
-      const stakeType = Number(order.stakeType);
-      const tokenSymbol = getStakeTokenSymbolByType(stakeType);
-      const decimals = stakeType === STAKE_TYPE_TT ? ttDecimals : usdtDecimals;
+  if (stakeStatus !== undefined && stakeStatus !== null && stakeStatus !== '') {
+    queryParams.stakeStatus = stakeStatus;
+  }
 
-      return {
-        orderNo: Number(order.orderNo),
-        stakeType,
-        tokenSymbol,
-        stakeAmount: trimFormattedAmount(formatUnits(order.stakeAmount, decimals)),
-        liquidityTokenAmount: formatBalanceDisplay(formatUnits(order.liquidityTokenAmount, 18), 6),
-        stakeDays: Number(order.stakeDays),
-        redeemStatus: Number(order.redeemStatus),
-        statusText: getOrderStatusLabel(order.redeemStatus, order.availableRedeemTime),
-        stakeTime: Number(order.stakeTime),
-        stakeTimeText: formatDateTime(order.stakeTime),
-        availableRedeemTime: Number(order.availableRedeemTime),
-        availableRedeemTimeText: formatDateTime(order.availableRedeemTime),
-      };
-    })
-    .sort((left, right) => right.orderNo - left.orderNo);
+  if (stakeType !== undefined && stakeType !== null && stakeType !== '') {
+    queryParams.stakeType = stakeType;
+  }
+
+  const payload = await queryPageStakeOrder(
+    { requestPageNo, requestPageSize },
+    queryParams,
+  );
+
+  if (payload?.code !== undefined && Number(payload.code) !== 0) {
+    throw new Error(payload?.errInfo || '质押记录获取失败');
+  }
+
+  return normalizeStakeOrderPage(payload, requestPageNo, requestPageSize);
+}
+
+export async function readStakeOrders(account, options = {}) {
+  const pageData = await readStakeOrderPage(account, options);
+  return pageData.list;
 }
 
 export async function submitStakeTransaction({
@@ -299,10 +525,19 @@ export async function submitStakeTransaction({
   const tokenAddress = getTokenAddress(stakeType);
   const tokenContract = new Contract(tokenAddress, ERC20_ABI, signer);
   const stakeHubContract = createStakeHubContract(signer);
-  const [decimalsValue, balanceRaw, boundAssociateAddress] = await Promise.all([
+  const stakeLimitMethodNames = getStakeLimitMethodNames(stakeType);
+  const [
+    decimalsValue,
+    balanceRaw,
+    boundAssociateAddress,
+    minimumStakeAmount,
+    maximumStakeAmount,
+  ] = await Promise.all([
     tokenContract.decimals(),
     tokenContract.balanceOf(account),
     readBoundAssociateAddress(stakeHubContract, account),
+    stakeHubContract[stakeLimitMethodNames.minimum](),
+    stakeHubContract[stakeLimitMethodNames.maximum](),
   ]);
 
   const decimals = Number(decimalsValue);
@@ -313,10 +548,13 @@ export async function submitStakeTransaction({
   }
 
   const amount = parseUnits(normalizedAmountText, decimals);
-  const minimumAmount = parseUnits(MIN_STAKE_AMOUNT, decimals);
 
-  if (amount < minimumAmount) {
-    throw new Error(`最少质押 ${MIN_STAKE_AMOUNT} ${stakeType}`);
+  if (minimumStakeAmount > 0n && amount < minimumStakeAmount) {
+    throw new Error(`最少质押 ${formatStakeLimitAmount(minimumStakeAmount, decimals)} ${stakeType}`);
+  }
+
+  if (maximumStakeAmount > 0n && amount > maximumStakeAmount) {
+    throw new Error(`最多质押 ${formatStakeLimitAmount(maximumStakeAmount, decimals)} ${stakeType}`);
   }
 
   if (balanceRaw < amount) {
@@ -358,6 +596,47 @@ export async function submitStakeTransaction({
   };
 }
 
+export async function submitRedeemTransaction({
+  orderNo,
+  onProgress,
+}) {
+  const provider = getEthereumProvider();
+
+  if (!provider) {
+    throw new Error('请在钱包内打开 DApp, 或安装支持 EIP-1193 的钱包');
+  }
+
+  const normalizedOrderNo = Number(orderNo);
+
+  if (!Number.isInteger(normalizedOrderNo) || normalizedOrderNo <= 0) {
+    throw new Error('质押订单编号无效');
+  }
+
+  onProgress?.('检查网络中...');
+  await ensureBscChain(provider);
+
+  const browserProvider = createBrowserProvider(provider);
+  const signer = await browserProvider.getSigner();
+  const stakeHubContract = createStakeHubContract(signer);
+
+  onProgress?.('提交赎回中...');
+  const tx = await stakeHubContract.redeem(
+    normalizedOrderNo,
+    DEFAULT_STAKE_SLIPPAGE,
+    DEFAULT_STAKE_SLIPPAGE,
+    DEFAULT_STAKE_SLIPPAGE,
+    DEFAULT_STAKE_SLIPPAGE,
+    getStakeDeadline(),
+  );
+
+  onProgress?.('等待链上确认...');
+  const receipt = await tx.wait();
+
+  return {
+    hash: receipt.hash,
+  };
+}
+
 export function getStakeErrorMessage(error) {
   const rawMessage =
     error?.reason ||
@@ -378,6 +657,15 @@ export function getStakeErrorMessage(error) {
   }
   if (/Insufficient balance/iu.test(rawMessage)) {
     return '余额不足';
+  }
+  if (/Invalid order/iu.test(rawMessage)) {
+    return '质押订单不存在';
+  }
+  if (/Order redeemed|already redeemed/iu.test(rawMessage)) {
+    return '该质押订单已赎回';
+  }
+  if (/not.*mature|not.*expired|not.*available|redeem.*time/iu.test(rawMessage)) {
+    return '质押未到期，暂不能赎回';
   }
   if (/Transfer failure/iu.test(rawMessage)) {
     return '代币转账失败，请稍后重试';

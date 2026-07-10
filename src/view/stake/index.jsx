@@ -13,9 +13,9 @@ import {
   normalizeAssociateAddress,
   readStakeOrders,
   sanitizeAmountInput,
+  submitRedeemTransaction,
   submitStakeTransaction,
 } from '../../utils/stakehub.js';
-import { getEthereumProvider } from '../../utils/wallet.js';
 import {
   getMemberAuthErrorMessage,
   readStoredAssociateAddress,
@@ -74,6 +74,11 @@ function formatStakeCountdown(availableRedeemTime, nowSeconds) {
   return days > 0 ? `${days}天 ${timeText}` : timeText;
 }
 
+function isStakeOrderRedeemable(order, nowSeconds) {
+  const availableRedeemTime = Number(order?.availableRedeemTime || 0);
+  return availableRedeemTime > 0 && availableRedeemTime <= nowSeconds;
+}
+
 function Index() {
   const navigate = useNavigate();
   const inviteAssociateAddress = getInviteAssociateAddress();
@@ -93,6 +98,7 @@ function Index() {
   const [activeStakeOrders, setActiveStakeOrders] = useState([]);
   const [activeStakeOrdersLoading, setActiveStakeOrdersLoading] = useState(false);
   const [activeStakeOrdersError, setActiveStakeOrdersError] = useState('');
+  const [redeemLoadingOrderNo, setRedeemLoadingOrderNo] = useState('');
   const [nowSeconds, setNowSeconds] = useState(() => Math.floor(Date.now() / 1000));
   const {
     account,
@@ -112,6 +118,7 @@ function Index() {
   const currentTokenSymbol = getStakeTokenSymbol(coin);
   const currentTokenBalance = coin ? usdtBalance : ttBalance;
   const currentBalanceText = formatBalanceDisplay(currentTokenBalance || '0');
+  const accountKey = String(account || '').toLowerCase();
   const hasBoundAssociateAddress = Boolean(associateAddress);
   const needsAssociateAddress = Boolean(account && isBsc && !hasBoundAssociateAddress);
   const needsMemberAssociateAddress = Boolean(account && isBsc && memberNeedsAssociateAddress);
@@ -119,10 +126,13 @@ function Index() {
   const storedAssociateConfirmRecord = readAssociateConfirmRecord(account);
   const associateConfirmed = Boolean(
     hasBoundAssociateAddress ||
-    (account && associateConfirmedAccount === account) ||
+    (accountKey && String(associateConfirmedAccount || '').toLowerCase() === accountKey) ||
     storedAssociateConfirmRecord.confirmed,
   );
-  const currentAssociateInput = associateInputState.account === account
+  const currentAssociateInput = (
+    accountKey &&
+    String(associateInputState.account || '').toLowerCase() === accountKey
+  )
     ? associateInputState.value
     : storedAssociateConfirmRecord.value || inviteAssociateAddress;
   const associateInputValue = hasBoundAssociateAddress ? associateAddress : currentAssociateInput;
@@ -151,8 +161,9 @@ function Index() {
         ? `去质押 ${currentTokenSymbol}`
         : '切换到 BSC'
       : '连接钱包后质押';
+  const transactionLoading = submitLoading || Boolean(redeemLoadingOrderNo);
   const stakingOrders = activeStakeOrders.filter(
-    (order) => Number(order.redeemStatus) !== 1 && Number(order.availableRedeemTime || 0) > nowSeconds,
+    (order) => Number(order.stakeStatus) !== 1,
   );
 
   const loadActiveStakeOrders = useCallback(async () => {
@@ -162,18 +173,15 @@ function Index() {
       return;
     }
 
-    const provider = getEthereumProvider();
-    if (!provider) {
-      setActiveStakeOrders([]);
-      setActiveStakeOrdersError('请在钱包内打开 DApp, 或安装支持 EIP-1193 的钱包');
-      return;
-    }
-
     setActiveStakeOrdersLoading(true);
     setActiveStakeOrdersError('');
 
     try {
-      const orders = await readStakeOrders(provider, account);
+      const orders = await readStakeOrders(account, {
+        requestPageNo: 1,
+        requestPageSize: 100,
+        stakeStatus: 0,
+      });
       setActiveStakeOrders(orders);
     } catch (error) {
       setActiveStakeOrders([]);
@@ -314,6 +322,7 @@ function Index() {
 
     setAssociateModalError('');
     setAssociateConfirmLoading(true);
+    document.activeElement?.blur?.();
 
     try {
       if (memberNeedsAssociateAddress) {
@@ -335,7 +344,7 @@ function Index() {
   };
 
   const handleStake = async () => {
-    if (walletLoading || submitLoading) {
+    if (walletLoading || transactionLoading) {
       return;
     }
 
@@ -364,6 +373,51 @@ function Index() {
     await executeStake(associateInputValue);
   };
 
+  const handleRedeem = async (order) => {
+    const orderNo = Number(order?.orderNo);
+
+    if (!Number.isInteger(orderNo) || orderNo <= 0) {
+      setSubmitError('质押订单编号无效');
+      return;
+    }
+
+    if (!isStakeOrderRedeemable(order, nowSeconds)) {
+      setSubmitError('质押未到期，暂不能赎回');
+      return;
+    }
+
+    if (walletLoading || transactionLoading) {
+      return;
+    }
+
+    if (!account || !isBsc) {
+      await connect();
+      return;
+    }
+
+    setRedeemLoadingOrderNo(String(orderNo));
+    setSubmitStatus('准备赎回...');
+    setSubmitError('');
+    setSubmitHash('');
+
+    try {
+      const result = await submitRedeemTransaction({
+        orderNo,
+        onProgress: setSubmitStatus,
+      });
+
+      setSubmitStatus('赎回成功');
+      setSubmitHash(result.hash);
+      await refresh();
+      await loadActiveStakeOrders();
+    } catch (error) {
+      setSubmitError(getStakeErrorMessage(error));
+      setSubmitStatus('');
+    } finally {
+      setRedeemLoadingOrderNo('');
+    }
+  };
+
   return (
     <div className={Styles.page}>
       {walletError && <p className={Styles.wallet_error}>{walletError}</p>}
@@ -388,7 +442,7 @@ function Index() {
         <div className={Styles.stake_child}>
           <p className={Styles.stake_text}>推荐奖励</p>
           <p className={Styles.stake_data}>
-            <span className={Styles.stake_data_child}>2</span>%
+            <span className={Styles.stake_data_child}>3</span>%
           </p>
         </div>
         <div className={Styles.stake_child}>
@@ -451,14 +505,16 @@ function Index() {
         type="button"
         className={Styles.go_stake}
         onClick={handleStake}
-        disabled={walletLoading || submitLoading}
+        disabled={walletLoading || transactionLoading}
       >
         {stakeButtonText}
       </button>
-      {submitStatus && !submitLoading && !submitError && (
-        <p className={Styles.submit_success}>质押成功，请等待余额刷新。</p>
+      {submitStatus && !transactionLoading && !submitError && (
+        <p className={Styles.submit_success}>
+          {submitStatus === '赎回成功' ? '赎回成功，请等待记录刷新。' : '质押成功，请等待余额刷新。'}
+        </p>
       )}
-      {submitLoading && <p className={Styles.form_tip}>{submitStatus}</p>}
+      {transactionLoading && <p className={Styles.form_tip}>{submitStatus}</p>}
       {submitError && <p className={Styles.submit_error}>{submitError}</p>}
       {submitHash && (
         <a
@@ -529,35 +585,44 @@ function Index() {
         {!activeStakeOrdersLoading && !activeStakeOrdersError && stakingOrders.length === 0 && (
           <div className={Styles.history_empty}>暂无质押</div>
         )}
-        {!activeStakeOrdersLoading && !activeStakeOrdersError && stakingOrders.map((order) => (
-          <div className={Styles.new_history_wrap} key={order.orderNo}>
-            <div className={Styles.history_content}>
-              <div className={Styles.left}>
-                <div className={Styles.stake_amout}>
-                  <p>质押金额</p>
-                  <p>{(order.stakeAmount)} {order.tokenSymbol}</p>
+        {!activeStakeOrdersLoading && !activeStakeOrdersError && stakingOrders.map((order) => {
+          const redeemable = isStakeOrderRedeemable(order, nowSeconds);
+
+          return (
+            <div className={Styles.new_history_wrap} key={order.orderNo}>
+              <div className={Styles.history_content}>
+                <div className={Styles.left}>
+                  <div className={Styles.stake_amout}>
+                    <p>质押金额</p>
+                    <p>{(order.stakeAmount)} {order.tokenSymbol}</p>
+                  </div>
+                  <div className={Styles.dead_time}>
+                    <p>剩余时间</p>
+                    <p>{formatStakeCountdown(order.availableRedeemTime, nowSeconds)}</p>
+                  </div>
                 </div>
-                <div className={Styles.dead_time}>
-                  <p>剩余时间</p>
-                  <p>{formatStakeCountdown(order.availableRedeemTime, nowSeconds)}</p>
+                <div className={Styles.right}>
+                  <div className={Styles.stake_amout}>
+                    <p>LP 数量</p>
+                    <p>{order.liquidityTokenAmount} TTS</p>
+                  </div>
+                  <div className={Styles.dead_time}>
+                    <p>状态</p>
+                    <p className={Styles.lock}>{order.statusText}</p>
+                  </div>
                 </div>
               </div>
-              <div className={Styles.right}>
-                <div className={Styles.stake_amout}>
-                  <p>LP 数量</p>
-                  <p>{order.liquidityTokenAmount} TTS</p>
-                </div>
-                <div className={Styles.dead_time}>
-                  <p>状态</p>
-                  <p className={Styles.lock}>{order.statusText}</p>
-                </div>
-              </div>
+              <button
+                type="button"
+                className={Styles.income_detail}
+                onClick={() => handleRedeem(order)}
+                disabled={!redeemable || redeemLoadingOrderNo === String(order.orderNo)}
+              >
+                到期赎回
+              </button>
             </div>
-            <button type="button" className={Styles.income_detail}>
-              到期赎回
-            </button>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
