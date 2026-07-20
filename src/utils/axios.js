@@ -1,5 +1,107 @@
 import axios from 'axios';
-import { getAuthHeaders } from './authToken.js';
+import { readAuthToken, writeAuthToken } from './authToken.js';
+
+const apiClient = axios.create();
+let authRefreshHandler = null;
+let authRefreshPromise = null;
+
+export function setAuthRefreshHandler(handler) {
+    authRefreshHandler = typeof handler === 'function' ? handler : null;
+}
+
+function isUnauthorizedError(error) {
+    const status = Number(error?.response?.status);
+    const code = Number(error?.response?.data?.code);
+    return status === 401 || code === 401;
+}
+
+function shouldSkipAuthRefresh(config = {}) {
+    if (config._retryAuth || config.skipAuthRefresh) {
+        return true;
+    }
+
+    const url = String(config.url || '');
+    return /\/api\/member\/(isEnrolledAddress|enroll|singIn)\b/u.test(url);
+}
+
+async function refreshAuthToken() {
+    if (!authRefreshHandler) {
+        throw new Error('登录已过期，请重新连接钱包');
+    }
+
+    if (!authRefreshPromise) {
+        authRefreshPromise = Promise.resolve()
+            .then(() => authRefreshHandler())
+            .finally(() => {
+                authRefreshPromise = null;
+            });
+    }
+
+    const authResult = await authRefreshPromise;
+    const token = typeof authResult === 'string' ? authResult : authResult?.token;
+
+    if (!token) {
+        throw new Error('登录已过期，请重新登录');
+    }
+
+    return token;
+}
+
+apiClient.interceptors.request.use((config) => {
+    const token = readAuthToken();
+
+    if (token) {
+        config.headers = {
+            ...config.headers,
+            Authorization: token,
+        };
+    }
+
+    return config;
+});
+
+apiClient.interceptors.response.use(
+    async (response) => {
+        const config = response?.config;
+
+        if (
+            config &&
+            Number(response?.data?.code) === 401 &&
+            !shouldSkipAuthRefresh(config)
+        ) {
+            config._retryAuth = true;
+            writeAuthToken('');
+
+            const token = await refreshAuthToken();
+            config.headers = {
+                ...config.headers,
+                Authorization: token,
+            };
+
+            return apiClient(config);
+        }
+
+        return response;
+    },
+    async (error) => {
+        const config = error?.config;
+
+        if (!config || !isUnauthorizedError(error) || shouldSkipAuthRefresh(config)) {
+            return Promise.reject(error);
+        }
+
+        config._retryAuth = true;
+        writeAuthToken('');
+
+        const token = await refreshAuthToken();
+        config.headers = {
+            ...config.headers,
+            Authorization: token,
+        };
+
+        return apiClient(config);
+    },
+);
 
 async function createAxios(type, url, data) {
     if (type.toLocaleString() === 'get') {
@@ -23,9 +125,8 @@ async function createAxios(type, url, data) {
 
 
 function getAxios(url, data = {}, res, rej) {
-    axios.get(url, {
+    apiClient.get(url, {
         params: data,
-        headers: getAuthHeaders(),
     }).then(({ data }) => {
         res(data)
     }).catch(err => {
@@ -34,9 +135,7 @@ function getAxios(url, data = {}, res, rej) {
 }
 
 function postAxios(url, data = {}, res, rej) {
-    axios.post(url, data, {
-        headers: getAuthHeaders(),
-    }).then(({ data }) => {
+    apiClient.post(url, data).then(({ data }) => {
         res(data)
     }).catch(err => {
         rej(err)
@@ -44,9 +143,8 @@ function postAxios(url, data = {}, res, rej) {
 }
 
 function deleteAxios(url, data = {}, res, rej) {
-    axios.delete(url, {
+    apiClient.delete(url, {
         params: data,
-        headers: getAuthHeaders(),
     }).then(({ data }) => {
         res(data)
     }).catch(err => {
@@ -55,9 +153,7 @@ function deleteAxios(url, data = {}, res, rej) {
 }
 
 function putAxios(url, data = {}, res, rej) {
-    axios.put(url, data, {
-        headers: getAuthHeaders(),
-    }).then(({ data }) => {
+    apiClient.put(url, data).then(({ data }) => {
         res(data)
     }).catch(err => {
         rej(err)

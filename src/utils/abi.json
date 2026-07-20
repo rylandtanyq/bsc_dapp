@@ -54,12 +54,12 @@
                 "components": [
                     {
                         "internalType": "uint256",
-                        "name": "usdtPreFeeRatio",
+                        "name": "USDTPreFeeRatio",
                         "type": "uint256"
                     },
                     {
                         "internalType": "uint256",
-                        "name": "ttPreFeeRatio",
+                        "name": "TTPreFeeRatio",
                         "type": "uint256"
                     }
                 ],
@@ -116,6 +116,56 @@
             {
                 "indexed": true,
                 "internalType": "address",
+                "name": "account",
+                "type": "address"
+            },
+            {
+                "indexed": true,
+                "internalType": "uint8",
+                "name": "addressType",
+                "type": "uint8"
+            }
+        ],
+        "name": "AddressClassRemoved",
+        "type": "event"
+    },
+    {
+        "anonymous": false,
+        "inputs": [
+            {
+                "indexed": true,
+                "internalType": "address",
+                "name": "account",
+                "type": "address"
+            },
+            {
+                "indexed": true,
+                "internalType": "uint8",
+                "name": "addressType",
+                "type": "uint8"
+            },
+            {
+                "indexed": false,
+                "internalType": "uint256",
+                "name": "associatedRatio",
+                "type": "uint256"
+            },
+            {
+                "indexed": false,
+                "internalType": "uint256",
+                "name": "dailyInterestRate",
+                "type": "uint256"
+            }
+        ],
+        "name": "AddressClassified",
+        "type": "event"
+    },
+    {
+        "anonymous": false,
+        "inputs": [
+            {
+                "indexed": true,
+                "internalType": "address",
                 "name": "previousOwner",
                 "type": "address"
             },
@@ -143,18 +193,6 @@
                 "internalType": "address",
                 "name": "stakeAddress",
                 "type": "address"
-            },
-            {
-                "indexed": false,
-                "internalType": "uint256",
-                "name": "interestValue",
-                "type": "uint256"
-            },
-            {
-                "indexed": false,
-                "internalType": "uint256",
-                "name": "interestTokenAmount",
-                "type": "uint256"
             },
             {
                 "indexed": false,
@@ -207,6 +245,12 @@
             },
             {
                 "indexed": false,
+                "internalType": "uint256",
+                "name": "stakeValue",
+                "type": "uint256"
+            },
+            {
+                "indexed": false,
                 "internalType": "uint8",
                 "name": "stakeDays",
                 "type": "uint8"
@@ -250,6 +294,18 @@
             {
                 "indexed": false,
                 "internalType": "uint256",
+                "name": "interestValue",
+                "type": "uint256"
+            },
+            {
+                "indexed": false,
+                "internalType": "uint256",
+                "name": "interestTokenAmount",
+                "type": "uint256"
+            },
+            {
+                "indexed": false,
+                "internalType": "uint256",
                 "name": "stakeTime",
                 "type": "uint256"
             },
@@ -257,6 +313,18 @@
                 "indexed": false,
                 "internalType": "uint256",
                 "name": "availableRedeemTime",
+                "type": "uint256"
+            },
+            {
+                "indexed": false,
+                "internalType": "bool",
+                "name": "isContractOwnerCreated",
+                "type": "bool"
+            },
+            {
+                "indexed": false,
+                "internalType": "uint256",
+                "name": "dailyInterestRate",
                 "type": "uint256"
             }
         ],
@@ -274,6 +342,73 @@
             }
         ],
         "stateMutability": "view",
+        "type": "function"
+    },
+    {
+        "inputs": [
+            {
+                "internalType": "address",
+                "name": "",
+                "type": "address"
+            }
+        ],
+        "name": "addressClassifyTable",
+        "outputs": [
+            {
+                "internalType": "bool",
+                "name": "exists",
+                "type": "bool"
+            },
+            {
+                "internalType": "uint8",
+                "name": "addressType",
+                "type": "uint8"
+            },
+            {
+                "internalType": "uint256",
+                "name": "associatedRatio",
+                "type": "uint256"
+            },
+            {
+                "internalType": "uint256",
+                "name": "dailyInterestRate",
+                "type": "uint256"
+            }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+    },
+    {
+        "inputs": [
+            {
+                "internalType": "uint32",
+                "name": "orderNo",
+                "type": "uint32"
+            },
+            {
+                "internalType": "uint256",
+                "name": "removeLiquidityTTSlippage",
+                "type": "uint256"
+            },
+            {
+                "internalType": "uint256",
+                "name": "removeLiquidityUSTTSlippage",
+                "type": "uint256"
+            },
+            {
+                "internalType": "uint256",
+                "name": "sellUSTTSlippage",
+                "type": "uint256"
+            },
+            {
+                "internalType": "uint256",
+                "name": "deadline",
+                "type": "uint256"
+            }
+        ],
+        "name": "adminForceRedeem",
+        "outputs": [],
+        "stateMutability": "nonpayable",
         "type": "function"
     },
     {
@@ -411,11 +546,6 @@
                         "type": "uint256"
                     },
                     {
-                        "internalType": "uint8",
-                        "name": "redeemStatus",
-                        "type": "uint8"
-                    },
-                    {
                         "internalType": "uint256",
                         "name": "stakeTime",
                         "type": "uint256"
@@ -424,11 +554,40 @@
                         "internalType": "uint256",
                         "name": "availableRedeemTime",
                         "type": "uint256"
+                    },
+                    {
+                        "internalType": "bool",
+                        "name": "isContractOwnerCreated",
+                        "type": "bool"
                     }
                 ],
                 "internalType": "struct TTStakeHub.StakeOrder[]",
                 "name": "orders",
                 "type": "tuple[]"
+            }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+    },
+    {
+        "inputs": [
+            {
+                "internalType": "address",
+                "name": "user",
+                "type": "address"
+            },
+            {
+                "internalType": "uint256",
+                "name": "amount",
+                "type": "uint256"
+            }
+        ],
+        "name": "hasStakingValueAbove",
+        "outputs": [
+            {
+                "internalType": "bool",
+                "name": "",
+                "type": "bool"
             }
         ],
         "stateMutability": "view",
@@ -463,6 +622,19 @@
     {
         "inputs": [],
         "name": "maximumStakeForUSDTAmount",
+        "outputs": [
+            {
+                "internalType": "uint256",
+                "name": "",
+                "type": "uint256"
+            }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+    },
+    {
+        "inputs": [],
+        "name": "minimumAssociatedStakeValue",
         "outputs": [
             {
                 "internalType": "uint256",
@@ -534,11 +706,6 @@
             },
             {
                 "internalType": "uint256",
-                "name": "rewardTradeSlippage",
-                "type": "uint256"
-            },
-            {
-                "internalType": "uint256",
                 "name": "removeLiquidityTTSlippage",
                 "type": "uint256"
             },
@@ -564,8 +731,49 @@
         "type": "function"
     },
     {
+        "inputs": [
+            {
+                "internalType": "address",
+                "name": "account",
+                "type": "address"
+            }
+        ],
+        "name": "removeAddressClassify",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+    },
+    {
         "inputs": [],
         "name": "renounceOwnership",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+    },
+    {
+        "inputs": [
+            {
+                "internalType": "address",
+                "name": "account",
+                "type": "address"
+            },
+            {
+                "internalType": "uint8",
+                "name": "addressType",
+                "type": "uint8"
+            },
+            {
+                "internalType": "uint256",
+                "name": "associatedRatio",
+                "type": "uint256"
+            },
+            {
+                "internalType": "uint256",
+                "name": "classifiedDailyInterestRate",
+                "type": "uint256"
+            }
+        ],
+        "name": "setAddressClassify",
         "outputs": [],
         "stateMutability": "nonpayable",
         "type": "function"
@@ -613,16 +821,42 @@
         "inputs": [
             {
                 "internalType": "uint256",
-                "name": "usdtPreFeeRatio",
+                "name": "newMinimumAssociatedStakeValue",
+                "type": "uint256"
+            }
+        ],
+        "name": "setMinimumAssociatedStakeValue",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+    },
+    {
+        "inputs": [
+            {
+                "internalType": "uint256",
+                "name": "USDTPreFeeRatio",
                 "type": "uint256"
             },
             {
                 "internalType": "uint256",
-                "name": "ttPreFeeRatio",
+                "name": "TTPreFeeRatio",
                 "type": "uint256"
             }
         ],
         "name": "setPreFeeRatios",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+    },
+    {
+        "inputs": [
+            {
+                "internalType": "address",
+                "name": "newSpecialRewardAddress",
+                "type": "address"
+            }
+        ],
+        "name": "setSpecialRewardAddress",
         "outputs": [],
         "stateMutability": "nonpayable",
         "type": "function"
@@ -675,6 +909,19 @@
     },
     {
         "inputs": [],
+        "name": "specialRewardAddress",
+        "outputs": [
+            {
+                "internalType": "address",
+                "name": "",
+                "type": "address"
+            }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+    },
+    {
+        "inputs": [],
         "name": "stakeDays",
         "outputs": [
             {
@@ -684,6 +931,49 @@
             }
         ],
         "stateMutability": "view",
+        "type": "function"
+    },
+    {
+        "inputs": [
+            {
+                "internalType": "uint256",
+                "name": "stakeAmount",
+                "type": "uint256"
+            },
+            {
+                "internalType": "uint8",
+                "name": "inputStakeDays",
+                "type": "uint8"
+            },
+            {
+                "internalType": "address",
+                "name": "associateAddress",
+                "type": "address"
+            },
+            {
+                "internalType": "uint256",
+                "name": "tradeSlippage",
+                "type": "uint256"
+            },
+            {
+                "internalType": "uint256",
+                "name": "addLiquidityTTSlippage",
+                "type": "uint256"
+            },
+            {
+                "internalType": "uint256",
+                "name": "addLiquidityUSTTSlippage",
+                "type": "uint256"
+            },
+            {
+                "internalType": "uint256",
+                "name": "deadline",
+                "type": "uint256"
+            }
+        ],
+        "name": "stakeForTT",
+        "outputs": [],
+        "stateMutability": "nonpayable",
         "type": "function"
     },
     {
@@ -705,21 +995,41 @@
             },
             {
                 "internalType": "uint256",
-                "name": "addliquidityTTSlippage",
+                "name": "addLiquidityTTSlippage",
                 "type": "uint256"
             },
             {
                 "internalType": "uint256",
-                "name": "addliquidityUSTTSlippage",
+                "name": "addLiquidityUSTTSlippage",
                 "type": "uint256"
             },
             {
                 "internalType": "uint256",
                 "name": "deadline",
                 "type": "uint256"
+            },
+            {
+                "internalType": "address",
+                "name": "transferAddress",
+                "type": "address"
+            },
+            {
+                "internalType": "uint256",
+                "name": "transferAssociatedRatio",
+                "type": "uint256"
+            },
+            {
+                "internalType": "uint256",
+                "name": "transferDailyInterestRate",
+                "type": "uint256"
+            },
+            {
+                "internalType": "uint8",
+                "name": "transferStakeDays",
+                "type": "uint8"
             }
         ],
-        "name": "stakeForTT",
+        "name": "stakeForTTAndTransfer",
         "outputs": [],
         "stateMutability": "nonpayable",
         "type": "function"
@@ -745,6 +1055,11 @@
                 "type": "uint256"
             },
             {
+                "internalType": "uint8",
+                "name": "inputStakeDays",
+                "type": "uint8"
+            },
+            {
                 "internalType": "address",
                 "name": "associateAddress",
                 "type": "address"
@@ -756,12 +1071,12 @@
             },
             {
                 "internalType": "uint256",
-                "name": "addliquidityTTSlippage",
+                "name": "addLiquidityTTSlippage",
                 "type": "uint256"
             },
             {
                 "internalType": "uint256",
-                "name": "addliquidityUSTTSlippage",
+                "name": "addLiquidityUSTTSlippage",
                 "type": "uint256"
             },
             {
@@ -771,6 +1086,64 @@
             }
         ],
         "name": "stakeForUSDT",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+    },
+    {
+        "inputs": [
+            {
+                "internalType": "uint256",
+                "name": "stakeAmount",
+                "type": "uint256"
+            },
+            {
+                "internalType": "address",
+                "name": "associateAddress",
+                "type": "address"
+            },
+            {
+                "internalType": "uint256",
+                "name": "tradeSlippage",
+                "type": "uint256"
+            },
+            {
+                "internalType": "uint256",
+                "name": "addLiquidityTTSlippage",
+                "type": "uint256"
+            },
+            {
+                "internalType": "uint256",
+                "name": "addLiquidityUSTTSlippage",
+                "type": "uint256"
+            },
+            {
+                "internalType": "uint256",
+                "name": "deadline",
+                "type": "uint256"
+            },
+            {
+                "internalType": "address",
+                "name": "transferAddress",
+                "type": "address"
+            },
+            {
+                "internalType": "uint256",
+                "name": "transferAssociatedRatio",
+                "type": "uint256"
+            },
+            {
+                "internalType": "uint256",
+                "name": "transferDailyInterestRate",
+                "type": "uint256"
+            },
+            {
+                "internalType": "uint8",
+                "name": "transferStakeDays",
+                "type": "uint8"
+            }
+        ],
+        "name": "stakeForUSDTAndTransfer",
         "outputs": [],
         "stateMutability": "nonpayable",
         "type": "function"
@@ -844,11 +1217,6 @@
                 "type": "uint256"
             },
             {
-                "internalType": "uint8",
-                "name": "redeemStatus",
-                "type": "uint8"
-            },
-            {
                 "internalType": "uint256",
                 "name": "stakeTime",
                 "type": "uint256"
@@ -857,6 +1225,11 @@
                 "internalType": "uint256",
                 "name": "availableRedeemTime",
                 "type": "uint256"
+            },
+            {
+                "internalType": "bool",
+                "name": "isContractOwnerCreated",
+                "type": "bool"
             }
         ],
         "stateMutability": "view",

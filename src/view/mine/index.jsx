@@ -24,6 +24,11 @@ const DEFAULT_INVITE_SUMMARY = {
   accumulatedRewardAmount: 0,
   yesterdayRewardAmount: 0,
 };
+const DEFAULT_INVITE_CODE = {
+  directlyChildrenAmount: 0,
+  inviteCode: '',
+  code: '',
+};
 
 function pickFirstNumber(...values) {
   for (const value of values) {
@@ -250,16 +255,19 @@ function Index() {
   const [requestPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [inviteOrderTotal, setInviteOrderTotal] = useState(0);
   const [inviteOrderTotalPages, setInviteOrderTotalPages] = useState(1);
-  const [inviteCode, setInviteCode] = useState({});
+  const [inviteCode, setInviteCode] = useState(DEFAULT_INVITE_CODE);
   const displayedInviteSummaryData = account ? inviteSummaryData : DEFAULT_INVITE_SUMMARY;
   const displayedInviteOrderList = account ? inviteOrderList : [];
   const displayedInviteOrderTotal = account ? inviteOrderTotal : 0;
   const displayedInviteOrderTotalPages = account ? inviteOrderTotalPages : 1;
   const displayedInviteOrderError = account ? inviteOrderError : '';
+  const displayedInviteCode = account && memberToken && inviteCode && typeof inviteCode === 'object'
+    ? inviteCode
+    : DEFAULT_INVITE_CODE;
   const walletAvatar = getWalletAvatar(account);
-  const inviteCodeValue = pickFirstString(inviteCode?.inviteCode, inviteCode?.code);
+  const inviteCodeValue = pickFirstString(displayedInviteCode?.inviteCode, displayedInviteCode?.code);
   const inviteLink = inviteCodeValue
-    ? `https://ttdapp.com/?code=${encodeURIComponent(inviteCodeValue)}`
+    ? `https://tts-lp.com/?code=${encodeURIComponent(inviteCodeValue)}`
     : '';
 
   function formatAddress(value, start = 4, end = 4) {
@@ -328,10 +336,12 @@ function Index() {
       return;
     }
 
-    getInviteSummary(account).then(({ result }) => {
+    getInviteSummary(account).then((payload) => {
+      const result = payload?.result;
       setInviteSummaryData(result || DEFAULT_INVITE_SUMMARY);
     }).catch((error) => {
       console.log(error, 'getInviteSummary 执行错误');
+      setInviteSummaryData(DEFAULT_INVITE_SUMMARY);
     })
   }, [account, memberToken])
 
@@ -394,9 +404,12 @@ function Index() {
       return;
     }
 
-    meInfo().then(({ result }) => {
-      setInviteCode(result);
-    }).catch(() => { })
+    meInfo().then((payload) => {
+      const result = payload?.result;
+      setInviteCode(result && typeof result === 'object' ? result : DEFAULT_INVITE_CODE);
+    }).catch(() => {
+      setInviteCode(DEFAULT_INVITE_CODE);
+    })
   }, [memberToken])
 
   const handlePrevPage = () => {
@@ -452,7 +465,7 @@ function Index() {
       <div className={Styles.invide_data}>
         <div className={Styles.invide_data_child}>
           <div className={Styles.text}>邀请人数</div>
-          <div className={Styles.data}><span className={Styles.num}>{inviteCode.directlyChildrenAmount}</span>人</div>
+          <div className={Styles.data}><span className={Styles.num}>{displayedInviteCode.directlyChildrenAmount || 0}</span>人</div>
         </div>
         <div className={Styles.invide_data_child}>
           <div className={Styles.text}>有效质押人数</div>

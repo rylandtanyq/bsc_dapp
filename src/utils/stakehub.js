@@ -16,7 +16,7 @@ import {
 } from './wallet.js';
 
 export const BSC_TT_ADDRESS = '0x9b3123abef0d0facc269902764851512f7b26d55';
-export const BSC_STAKEHUB_ADDRESS = '0x1b07a437a0a1c69e757a53d35040f096800bc406';
+export const BSC_STAKEHUB_ADDRESS = '0xc894f62ab4e7b755faf1c0f7e54d7051a4bb5236';
 export const BSC_ASSETHUB_ADDRESS = '0xbe31d9317c2bbfd08b6d6ade6ccfcbe1b35b511d';
 export const MIN_STAKE_AMOUNT = '1';
 export const DEFAULT_STAKE_SLIPPAGE = 900n;
@@ -73,10 +73,6 @@ function isTtsStakeType(stakeType) {
   return String(stakeType || '').toUpperCase() === TTS_SYMBOL || String(stakeType || '').toUpperCase() === 'TT';
 }
 
-function normalizeZeroAddress(value) {
-  return String(value || '').toLowerCase() === ZeroAddress.toLowerCase() ? '' : value;
-}
-
 function getNormalizedAmountInput(value) {
   return sanitizeAmountInput(value).replace(/\.$/, '');
 }
@@ -98,11 +94,6 @@ async function readTokenSnapshot(browserProvider, account, tokenAddress) {
     decimals,
     formatted: trimFormattedAmount(formatUnits(raw, decimals)),
   };
-}
-
-async function readBoundAssociateAddress(stakeHubContract, account) {
-  const associateAddress = await stakeHubContract.getAssociateAddress(account);
-  return normalizeZeroAddress(associateAddress);
 }
 
 function getStakeDeadline() {
@@ -362,6 +353,7 @@ function normalizeStakeOrder(order, index) {
   const stakeTime = normalizeTimestampSeconds(order?.stakeTime);
   const redeemedTime = normalizeTimestampSeconds(order?.redeemedTime);
   const orderNo = Number(order?.stakeOrderId ?? order?.orderNo ?? order?.id ?? index + 1);
+  const inputStakeDays = Number(order?.inputStakeDays ?? order?.stakeDays ?? 0);
 
   return {
     id: order?.stakeOrderId ?? order?.orderNo ?? order?.id ?? `${order?.stakeAddress || 'stake'}-${index}`,
@@ -372,7 +364,8 @@ function normalizeStakeOrder(order, index) {
     stakeAddress: order?.stakeAddress || '',
     stakeAmount: formatApiAmount(order?.stakeAmount),
     stakeValue: formatApiAmount(order?.stakeValue),
-    stakeDays: Number(order?.stakeDays || 0),
+    stakeDays: inputStakeDays,
+    inputStakeDays,
     preFeeAmount: formatApiAmount(order?.preFeeAmount),
     addedTTAmount: formatApiAmount(order?.addedTTAmount),
     addedUSTTAmount: formatApiAmount(order?.addedUSTTAmount),
@@ -435,6 +428,18 @@ export async function readAssociatedRewardRatio(provider) {
   return stakeHubContract.associatedRewardRatio();
 }
 
+export async function readDefaultStakeDays(provider = getEthereumProvider()) {
+  if (!provider) {
+    throw new Error('请在钱包内打开 DApp, 或安装支持 EIP-1193 的钱包');
+  }
+
+  const browserProvider = createBrowserProvider(provider);
+  const stakeHubContract = createStakeHubContract(browserProvider);
+  const defaultStakeDays = await stakeHubContract.stakeDays();
+
+  return String(defaultStakeDays);
+}
+
 export async function readStakeWalletData(provider, account) {
   if (!provider || !account) {
     return {
@@ -445,17 +450,15 @@ export async function readStakeWalletData(provider, account) {
   }
 
   const browserProvider = createBrowserProvider(provider);
-  const stakeHubContract = createStakeHubContract(browserProvider);
-  const [usdtToken, ttToken, associateAddress] = await Promise.all([
+  const [usdtToken, ttToken] = await Promise.all([
     readTokenSnapshot(browserProvider, account, BSC_USDT_ADDRESS),
     readTokenSnapshot(browserProvider, account, BSC_TT_ADDRESS),
-    readBoundAssociateAddress(stakeHubContract, account),
   ]);
 
   return {
     usdtBalance: usdtToken.formatted,
     ttBalance: ttToken.formatted,
-    associateAddress,
+    associateAddress: '',
   };
 }
 
@@ -507,6 +510,7 @@ export async function readStakeOrders(account, options = {}) {
 export async function submitStakeTransaction({
   stakeType,
   amountText,
+  stakeDaysText,
   associateAddress,
   onProgress,
 }) {
@@ -529,22 +533,25 @@ export async function submitStakeTransaction({
   const [
     decimalsValue,
     balanceRaw,
-    boundAssociateAddress,
     minimumStakeAmount,
     maximumStakeAmount,
   ] = await Promise.all([
     tokenContract.decimals(),
     tokenContract.balanceOf(account),
-    readBoundAssociateAddress(stakeHubContract, account),
     stakeHubContract[stakeLimitMethodNames.minimum](),
     stakeHubContract[stakeLimitMethodNames.maximum](),
   ]);
 
   const decimals = Number(decimalsValue);
   const normalizedAmountText = getNormalizedAmountInput(amountText);
+  const normalizedStakeDays = Number(stakeDaysText);
 
   if (!normalizedAmountText) {
     throw new Error('请输入质押金额');
+  }
+
+  if (!Number.isInteger(normalizedStakeDays) || normalizedStakeDays <= 0 || normalizedStakeDays > 255) {
+    throw new Error('请输入 1-255 天的质押时间');
   }
 
   const amount = parseUnits(normalizedAmountText, decimals);
@@ -562,16 +569,13 @@ export async function submitStakeTransaction({
   }
 
   const inputAssociateAddress = normalizeAssociateAddress(associateAddress);
-  const finalAssociateAddress = boundAssociateAddress || inputAssociateAddress;
+  const finalAssociateAddress = inputAssociateAddress;
 
   if (!finalAssociateAddress) {
-    throw new Error('首次质押前请先填写关联地址');
+    throw new Error('关联地址读取失败，请稍后再试');
   }
 
-  if (
-    !boundAssociateAddress &&
-    finalAssociateAddress.toLowerCase() === account.toLowerCase()
-  ) {
+  if (finalAssociateAddress.toLowerCase() === account.toLowerCase()) {
     throw new Error('关联地址不能填写当前钱包地址');
   }
 
@@ -580,6 +584,7 @@ export async function submitStakeTransaction({
   onProgress?.('提交质押中...');
   const tx = await stakeHubContract[getStakeMethodName(stakeType)](
     amount,
+    normalizedStakeDays,
     finalAssociateAddress,
     DEFAULT_STAKE_SLIPPAGE,
     DEFAULT_STAKE_SLIPPAGE,
@@ -622,7 +627,6 @@ export async function submitRedeemTransaction({
   onProgress?.('提交赎回中...');
   const tx = await stakeHubContract.redeem(
     normalizedOrderNo,
-    DEFAULT_STAKE_SLIPPAGE,
     DEFAULT_STAKE_SLIPPAGE,
     DEFAULT_STAKE_SLIPPAGE,
     DEFAULT_STAKE_SLIPPAGE,

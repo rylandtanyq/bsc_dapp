@@ -1,6 +1,6 @@
 import createAxios from "./axios";
 
-export const baseURL = 'http://172.20.157.32:18080'
+export const baseURL = 'https://tts-lp.com/gateway';
 
 
 // 我的页面邀请数据
