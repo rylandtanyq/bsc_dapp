@@ -6,6 +6,7 @@ import Invite from '../view/invite/index.jsx'
 import Mine from '../view/mine/index.jsx'
 import Stake from '../view/stake/index.jsx'
 import StakeHistoryPage from '../view/stake/history.jsx'
+import DefaultTabRedirect from './DefaultTabRedirect.jsx'
 import { tabConfig } from './tabConfig.js'
 
 const tabElementMap = {
@@ -32,7 +33,7 @@ export const routeTable = [
     children: [
       {
         index: true,
-        element: <Navigate to={defaultTabPath} replace />,
+        element: <DefaultTabRedirect defaultTabPath={defaultTabPath} />,
       },
       ...tabRoutes.map(({ path, element }) => ({
         path: path.slice(1),

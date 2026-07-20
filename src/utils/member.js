@@ -7,6 +7,8 @@ import {
 
 const MEMBER_AUTH_STORAGE_PREFIX = 'member-auth:';
 const ASSOCIATE_CONFIRM_STORAGE_PREFIX = 'stake-associate-confirmed:';
+const TOP_ASSOCIATE_VALUE = '888888';
+const INVITE_CODE_PATTERN = /^[a-z0-9]{4,32}$/iu;
 const memberAuthPromiseMap = new Map();
 
 function getNormalizedAddress(address) {
@@ -21,10 +23,41 @@ function getAssociateConfirmStorageKey(walletAddress) {
   return `${ASSOCIATE_CONFIRM_STORAGE_PREFIX}${getNormalizedAddress(walletAddress).toLowerCase()}`;
 }
 
-function normalizeAssociateAddress(value) {
+export function normalizeAssociatedValue(value) {
   const nextValue = String(value || '').trim();
   if (!nextValue) return '';
+  if (nextValue === TOP_ASSOCIATE_VALUE) return nextValue;
+  if (INVITE_CODE_PATTERN.test(nextValue)) return nextValue;
   return isAddress(nextValue) ? nextValue : '';
+}
+
+function getAssociatedValueType(value) {
+  const nextValue = normalizeAssociatedValue(value);
+  if (!nextValue) return '';
+  return isAddress(nextValue) ? 'address' : 'code';
+}
+
+function createEnrollPayload(walletAddress, signature, associatedValue) {
+  const normalizedAssociatedValue = normalizeAssociatedValue(associatedValue);
+  const payload = {
+    walletAddress,
+    associatedValue: normalizedAssociatedValue,
+    signature,
+  };
+
+  if (getAssociatedValueType(normalizedAssociatedValue) === 'address') {
+    return {
+      ...payload,
+      associatedAddress: normalizedAssociatedValue,
+      associateAddress: normalizedAssociatedValue,
+    };
+  }
+
+  return {
+    ...payload,
+    inviteCode: normalizedAssociatedValue,
+    code: normalizedAssociatedValue,
+  };
 }
 
 function parseBooleanLike(value) {
@@ -123,9 +156,19 @@ export function getMemberAuthErrorMessage(error) {
   return (
     error?.response?.data?.message ||
     error?.response?.data?.msg ||
+    error?.response?.data?.errInfo ||
+    error?.errInfo ||
     error?.message ||
     '用户注册或登录失败，请稍后重试'
   );
+}
+
+function unwrapMemberApiResult(value, fallbackMessage) {
+  if (value?.code !== undefined && Number(value.code) !== 0) {
+    throw new Error(value?.errInfo || value?.message || value?.msg || fallbackMessage);
+  }
+
+  return value?.result ?? value;
 }
 
 export function writeMemberAuthRecord(walletAddress, signInResult, token = '') {
@@ -149,6 +192,47 @@ export function writeMemberAuthRecord(walletAddress, signInResult, token = '') {
   );
 }
 
+export function readStoredMemberAuthRecord(walletAddress) {
+  if (typeof window === 'undefined') {
+    return null;
+  }
+
+  const normalizedAddress = getNormalizedAddress(walletAddress);
+  if (!normalizedAddress) {
+    return null;
+  }
+
+  try {
+    const rawValue = window.localStorage.getItem(getMemberAuthStorageKey(normalizedAddress));
+    if (!rawValue) {
+      return null;
+    }
+
+    const parsedValue = JSON.parse(rawValue);
+    const storedAddress = getNormalizedAddress(parsedValue?.walletAddress);
+    const token = readTokenFromSignInResult(parsedValue?.token || parsedValue?.signInResult);
+
+    if (
+      !storedAddress ||
+      storedAddress.toLowerCase() !== normalizedAddress.toLowerCase() ||
+      !token
+    ) {
+      return null;
+    }
+
+    return {
+      walletAddress: storedAddress,
+      token,
+      signInResult: parsedValue?.signInResult ?? null,
+      signedInAt: Number(parsedValue?.signedInAt || 0),
+      needsAssociatedValue: false,
+      restored: true,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function readStoredAssociateAddress(walletAddress) {
   if (typeof window === 'undefined') {
     return '';
@@ -166,7 +250,7 @@ export function readStoredAssociateAddress(walletAddress) {
     }
 
     const parsedValue = JSON.parse(rawValue);
-    return normalizeAssociateAddress(parsedValue?.value);
+    return normalizeAssociatedValue(parsedValue?.value);
   } catch {
     return '';
   }
@@ -178,7 +262,7 @@ export function writeStoredAssociateAddress(walletAddress, associateAddress) {
   }
 
   const normalizedWalletAddress = getNormalizedAddress(walletAddress);
-  const normalizedAssociateAddress = normalizeAssociateAddress(associateAddress);
+  const normalizedAssociateAddress = normalizeAssociatedValue(associateAddress);
 
   if (!normalizedWalletAddress || !normalizedAssociateAddress) {
     return;
@@ -195,13 +279,14 @@ export function writeStoredAssociateAddress(walletAddress, associateAddress) {
 
 export async function authenticateMember(provider, walletAddress, options = {}) {
   const normalizedAddress = getNormalizedAddress(walletAddress);
-  const associatedValue = String(options.associatedValue || '').trim();
+  const associatedValue = normalizeAssociatedValue(options.associatedValue);
   if (!normalizedAddress) {
     throw new Error('没有获取到钱包地址');
   }
 
   const enrolledResult = await isEnrolledAddress(normalizedAddress);
-  const enrolled = readEnrolledFlag(enrolledResult) === true;
+  const enrolledPayload = unwrapMemberApiResult(enrolledResult, '用户注册状态读取失败');
+  const enrolled = readEnrolledFlag(enrolledPayload) === true;
   if (!enrolled && !associatedValue) {
     return {
       walletAddress: normalizedAddress,
@@ -217,18 +302,20 @@ export async function authenticateMember(provider, walletAddress, options = {}) 
   let enrollResult = null;
 
   if (!enrolled) {
-    enrollResult = await enroll({
-      walletAddress: normalizedAddress,
-      associatedValue,
-      signature,
-    });
+    enrollResult = await enroll(createEnrollPayload(normalizedAddress, signature, associatedValue));
+    unwrapMemberApiResult(enrollResult, '用户注册失败');
   }
 
   const signInResult = await singIn({
     walletAddress: normalizedAddress,
     signature,
   });
-  const token = readTokenFromSignInResult(signInResult);
+  const signInPayload = unwrapMemberApiResult(signInResult, '用户登录失败');
+  const token = readTokenFromSignInResult(signInPayload) || readTokenFromSignInResult(signInResult);
+
+  if (!token) {
+    throw new Error('用户登录失败：没有获取到登录凭证');
+  }
 
   writeMemberAuthRecord(normalizedAddress, signInResult, token);
 

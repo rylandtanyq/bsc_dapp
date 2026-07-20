@@ -20,10 +20,11 @@ import {
 } from '../utils/wallet.js';
 import { readStakeWalletData } from '../utils/stakehub.js';
 import { writeAuthToken } from '../utils/authToken.js';
+import { setAuthRefreshHandler } from '../utils/axios.js';
 import {
   authenticateMemberOnce,
   getMemberAuthErrorMessage,
-  readStoredAssociateAddress,
+  readStoredMemberAuthRecord,
 } from '../utils/member.js';
 
 const WalletContext = createContext(null);
@@ -55,16 +56,6 @@ function useWalletController() {
     writeAuthToken('');
   }, []);
 
-  const waitForMemberAssociateAddress = useCallback(() => {
-    authenticatedMemberAccountRef.current = '';
-    memberAuthRequestIdRef.current += 1;
-    setMemberAuth(null);
-    setMemberAuthLoading(false);
-    setMemberAuthError('');
-    setMemberNeedsAssociateAddress(true);
-    writeAuthToken('');
-  }, []);
-
   const authenticateWalletMember = useCallback(async (
     provider,
     nextAccount,
@@ -74,14 +65,31 @@ function useWalletController() {
     const normalizedAccount = String(nextAccount || '').trim();
     const normalizedAccountKey = normalizedAccount.toLowerCase();
     const normalizedAssociatedValue = String(associatedValue || '').trim();
+    const forceRefresh = Boolean(options.forceRefresh);
 
     if (!provider || !normalizedAccountKey) {
       resetMemberAuth();
       return null;
     }
 
+    if (!normalizedAssociatedValue && !forceRefresh) {
+      const storedMemberAuth = readStoredMemberAuthRecord(normalizedAccount);
+
+      if (storedMemberAuth?.token) {
+        authenticatedMemberAccountRef.current = normalizedAccountKey;
+        memberAuthRequestIdRef.current += 1;
+        setMemberAuth(storedMemberAuth);
+        setMemberAuthLoading(false);
+        setMemberAuthError('');
+        setMemberNeedsAssociateAddress(false);
+        writeAuthToken(storedMemberAuth.token);
+        return storedMemberAuth;
+      }
+    }
+
     if (
       !normalizedAssociatedValue &&
+      !forceRefresh &&
       authenticatedMemberAccountRef.current === normalizedAccountKey
     ) {
       return null;
@@ -164,14 +172,7 @@ function useWalletController() {
       setTtBalance(walletData.ttBalance);
       setAssociateAddress(walletData.associateAddress);
 
-      const storedAssociateAddress = readStoredAssociateAddress(nextAccount);
-      const memberAssociateAddress = walletData.associateAddress || storedAssociateAddress;
-
-      if (memberAssociateAddress) {
-        void authenticateWalletMember(provider, nextAccount, memberAssociateAddress);
-      } else {
-        waitForMemberAssociateAddress();
-      }
+      void authenticateWalletMember(provider, nextAccount);
     } catch (walletError) {
       if (walletDataRequestIdRef.current === requestId) {
         setError(getWalletErrorMessage(walletError));
@@ -184,7 +185,6 @@ function useWalletController() {
   }, [
     authenticateWalletMember,
     resetMemberAuth,
-    waitForMemberAssociateAddress,
   ]);
 
   const loadConnectedWallet = useCallback(async () => {
@@ -284,6 +284,29 @@ function useWalletController() {
       throwOnError: true,
     });
   }, [account, authenticateWalletMember]);
+
+  const refreshMemberAuthToken = useCallback(async () => {
+    const provider = getEthereumProvider();
+    const nextMemberAuth = await authenticateWalletMember(provider, account, '', {
+      throwOnError: true,
+      forceRefresh: true,
+    });
+    const token = nextMemberAuth?.token || '';
+
+    if (!token) {
+      throw new Error('登录已过期，请重新登录');
+    }
+
+    return token;
+  }, [account, authenticateWalletMember]);
+
+  useEffect(() => {
+    setAuthRefreshHandler(refreshMemberAuthToken);
+
+    return () => {
+      setAuthRefreshHandler(null);
+    };
+  }, [refreshMemberAuthToken]);
 
   useEffect(() => {
     const provider = getEthereumProvider();

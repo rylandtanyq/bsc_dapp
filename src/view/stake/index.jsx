@@ -3,58 +3,42 @@ import { useNavigate } from 'react-router';
 import Styles from './index.module.scss';
 import DaylyIncomeImg from '../../assets/image/daily_income_img.png';
 import USDT from '../../assets/image/usdt.png';
-import TTSIcon from '../../assets/image/tt.png';
+import TTSIcon from '../../assets/image/tts.jpg';
 import { useWallet } from '../../hooks/useWallet.js';
 import {
   formatBalanceDisplay,
   getStakeErrorMessage,
   getStakeTokenSymbol,
-  isValidAssociateAddress,
   normalizeAssociateAddress,
+  readDefaultStakeDays,
   readStakeOrders,
   sanitizeAmountInput,
   submitRedeemTransaction,
   submitStakeTransaction,
 } from '../../utils/stakehub.js';
+import { meInfo } from '../../utils/axios_url.js';
 import {
   getMemberAuthErrorMessage,
-  readStoredAssociateAddress,
+  normalizeAssociatedValue,
   writeStoredAssociateAddress,
 } from '../../utils/member.js';
+
+const SPECIAL_MEMBER_STAKE_DAYS = '180';
 
 function getInviteAssociateAddress() {
   if (typeof window === 'undefined') {
     return '';
   }
 
-  const params = new URLSearchParams(window.location.search);
-  const candidateKeys = [
-    'associateAddress',
-    'inviteAddress',
-    'referrer',
-    'associate',
-    'inviter',
-    'ref',
-    'address',
-  ];
+  const searchParams = new URLSearchParams(window.location.search);
+  const searchCode = normalizeAssociatedValue(searchParams.get('code'));
+  if (searchCode) return searchCode;
 
-  for (const key of candidateKeys) {
-    const value = normalizeAssociateAddress(params.get(key));
-    if (value) {
-      return value;
-    }
-  }
-
-  return '';
-}
-
-function readAssociateConfirmRecord(account) {
-  const value = readStoredAssociateAddress(account);
-
-  return {
-    confirmed: Boolean(value),
-    value,
-  };
+  const hashQuery = window.location.hash.includes('?')
+    ? window.location.hash.slice(window.location.hash.indexOf('?'))
+    : '';
+  const hashParams = new URLSearchParams(hashQuery);
+  return normalizeAssociatedValue(hashParams.get('code'));
 }
 
 function formatStakeCountdown(availableRedeemTime, nowSeconds) {
@@ -79,6 +63,18 @@ function isStakeOrderRedeemable(order, nowSeconds) {
   return availableRedeemTime > 0 && availableRedeemTime <= nowSeconds;
 }
 
+function sanitizeStakeDaysInput(value) {
+  return String(value ?? '').replace(/\D/g, '').slice(0, 3);
+}
+
+function normalizeMeInfoPayload(payload) {
+  if (payload?.code !== undefined && Number(payload.code) !== 0) {
+    throw new Error(payload?.errInfo || '用户信息读取失败');
+  }
+
+  return payload?.result ?? payload ?? null;
+}
+
 function Index() {
   const navigate = useNavigate();
   const inviteAssociateAddress = getInviteAssociateAddress();
@@ -88,7 +84,6 @@ function Index() {
     account: '',
     value: inviteAssociateAddress,
   });
-  const [associateConfirmedAccount, setAssociateConfirmedAccount] = useState('');
   const [associateModalError, setAssociateModalError] = useState('');
   const [associateConfirmLoading, setAssociateConfirmLoading] = useState(false);
   const [submitLoading, setSubmitLoading] = useState(false);
@@ -100,12 +95,18 @@ function Index() {
   const [activeStakeOrdersError, setActiveStakeOrdersError] = useState('');
   const [redeemLoadingOrderNo, setRedeemLoadingOrderNo] = useState('');
   const [nowSeconds, setNowSeconds] = useState(() => Math.floor(Date.now() / 1000));
+  const [memberInfo, setMemberInfo] = useState(null);
+  const [memberInfoLoading, setMemberInfoLoading] = useState(false);
+  const [memberInfoError, setMemberInfoError] = useState('');
+  const [defaultStakeDays, setDefaultStakeDays] = useState('');
+  const [defaultStakeDaysLoading, setDefaultStakeDaysLoading] = useState(false);
+  const [defaultStakeDaysError, setDefaultStakeDaysError] = useState('');
   const {
     account,
     isBsc,
     usdtBalance,
     ttBalance,
-    associateAddress,
+    memberAuth,
     memberAuthLoading,
     memberNeedsAssociateAddress,
     loading: walletLoading,
@@ -119,31 +120,24 @@ function Index() {
   const currentTokenBalance = coin ? usdtBalance : ttBalance;
   const currentBalanceText = formatBalanceDisplay(currentTokenBalance || '0');
   const accountKey = String(account || '').toLowerCase();
-  const hasBoundAssociateAddress = Boolean(associateAddress);
-  const needsAssociateAddress = Boolean(account && isBsc && !hasBoundAssociateAddress);
   const needsMemberAssociateAddress = Boolean(account && isBsc && memberNeedsAssociateAddress);
   const hasInviteAssociateAddress = Boolean(inviteAssociateAddress);
-  const storedAssociateConfirmRecord = readAssociateConfirmRecord(account);
-  const associateConfirmed = Boolean(
-    hasBoundAssociateAddress ||
-    (accountKey && String(associateConfirmedAccount || '').toLowerCase() === accountKey) ||
-    storedAssociateConfirmRecord.confirmed,
-  );
   const currentAssociateInput = (
     accountKey &&
     String(associateInputState.account || '').toLowerCase() === accountKey
   )
     ? associateInputState.value
-    : storedAssociateConfirmRecord.value || inviteAssociateAddress;
-  const associateInputValue = hasBoundAssociateAddress ? associateAddress : currentAssociateInput;
+    : inviteAssociateAddress;
+  const memberToken = memberAuth?.token || '';
+  const memberType = Number(memberInfo?.memberType);
+  const displayedStakeDays = Number.isFinite(memberType) && memberType !== 0
+    ? SPECIAL_MEMBER_STAKE_DAYS
+    : defaultStakeDays || '30';
   const associateModalVisible = Boolean(
     account &&
     isBsc &&
     !walletLoading &&
-    (
-      needsMemberAssociateAddress ||
-      (needsAssociateAddress && !associateConfirmed)
-    ),
+    needsMemberAssociateAddress,
   );
 
   const balanceText = account
@@ -162,6 +156,15 @@ function Index() {
         : '切换到 BSC'
       : '连接钱包后质押';
   const transactionLoading = submitLoading || Boolean(redeemLoadingOrderNo);
+  const stakeConfigLoading = Boolean(
+    account &&
+    isBsc &&
+    (
+      memberAuthLoading ||
+      memberInfoLoading ||
+      defaultStakeDaysLoading
+    ),
+  );
   const stakingOrders = activeStakeOrders.filter(
     (order) => Number(order.stakeStatus) !== 1,
   );
@@ -191,6 +194,54 @@ function Index() {
     }
   }, [account, isBsc]);
 
+  const loadMemberInfo = useCallback(async () => {
+    if (!account || !isBsc || !memberToken) {
+      setMemberInfo(null);
+      setMemberInfoError('');
+      return null;
+    }
+
+    setMemberInfoLoading(true);
+    setMemberInfoError('');
+
+    try {
+      const nextMemberInfo = normalizeMeInfoPayload(await meInfo());
+      setMemberInfo(nextMemberInfo);
+      return nextMemberInfo;
+    } catch (error) {
+      const errorMessage = error?.message || '用户信息读取失败，请稍后重试';
+      setMemberInfo(null);
+      setMemberInfoError(errorMessage);
+      throw new Error(errorMessage, { cause: error });
+    } finally {
+      setMemberInfoLoading(false);
+    }
+  }, [account, isBsc, memberToken]);
+
+  const loadDefaultStakeDays = useCallback(async () => {
+    if (!account || !isBsc) {
+      setDefaultStakeDays('');
+      setDefaultStakeDaysError('');
+      return '';
+    }
+
+    setDefaultStakeDaysLoading(true);
+    setDefaultStakeDaysError('');
+
+    try {
+      const nextDefaultStakeDays = sanitizeStakeDaysInput(await readDefaultStakeDays());
+      setDefaultStakeDays(nextDefaultStakeDays);
+      return nextDefaultStakeDays;
+    } catch (error) {
+      const errorMessage = getStakeErrorMessage(error);
+      setDefaultStakeDays('');
+      setDefaultStakeDaysError(errorMessage);
+      throw new Error(errorMessage, { cause: error });
+    } finally {
+      setDefaultStakeDaysLoading(false);
+    }
+  }, [account, isBsc]);
+
   useEffect(() => {
     const timer = window.setTimeout(() => {
       void loadActiveStakeOrders();
@@ -210,6 +261,33 @@ function Index() {
       window.clearInterval(timer);
     };
   }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      loadMemberInfo().catch(() => { });
+    }, 0);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [loadMemberInfo]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      if (!account || !isBsc) {
+        setDefaultStakeDays('');
+        setDefaultStakeDaysLoading(false);
+        setDefaultStakeDaysError('');
+        return;
+      }
+
+      loadDefaultStakeDays().catch(() => { });
+    }, 0);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [account, isBsc, loadDefaultStakeDays]);
 
   const handleInputValue = (event) => {
     setInputValue(sanitizeAmountInput(event.target.value));
@@ -261,11 +339,17 @@ function Index() {
     setAssociateModalError('');
   };
 
-  const executeStake = async (nextAssociateAddress = '') => {
+  const executeStake = async (nextAssociateAddress = '', stakeDaysOverride = '') => {
     const normalizedAmount = sanitizeAmountInput(inputValue).replace(/\.$/, '');
+    const normalizedStakeDays = sanitizeStakeDaysInput(stakeDaysOverride || defaultStakeDays);
 
     if (!normalizedAmount) {
       setSubmitError('请输入质押金额');
+      return;
+    }
+
+    if (!normalizedStakeDays) {
+      setSubmitError('默认质押时间读取失败，请稍后再试');
       return;
     }
 
@@ -278,6 +362,7 @@ function Index() {
       const result = await submitStakeTransaction({
         stakeType: currentTokenSymbol,
         amountText: normalizedAmount,
+        stakeDaysText: normalizedStakeDays,
         associateAddress: nextAssociateAddress,
         onProgress: setSubmitStatus,
       });
@@ -291,6 +376,7 @@ function Index() {
         value: result.associateAddress || nextAssociateAddress,
       });
       await refresh();
+      await loadMemberInfo().catch(() => { });
       await loadActiveStakeOrders();
     } catch (error) {
       setSubmitError(getStakeErrorMessage(error));
@@ -305,16 +391,18 @@ function Index() {
       return;
     }
 
-    const normalizedAssociateAddress = normalizeAssociateAddress(currentAssociateInput);
+    const normalizedAssociateAddress = normalizeAssociatedValue(currentAssociateInput);
+    const normalizedAssociateWalletAddress = normalizeAssociateAddress(normalizedAssociateAddress);
 
     if (!normalizedAssociateAddress) {
-      setAssociateModalError('请输入正确的关联地址');
+      setAssociateModalError('请输入正确的推荐码、推荐地址或顶点号');
       return;
     }
 
     if (
       account &&
-      normalizedAssociateAddress.toLowerCase() === account.toLowerCase()
+      normalizedAssociateWalletAddress &&
+      normalizedAssociateWalletAddress.toLowerCase() === account.toLowerCase()
     ) {
       setAssociateModalError('关联地址不能填写当前钱包地址');
       return;
@@ -334,7 +422,6 @@ function Index() {
         value: normalizedAssociateAddress,
       });
       writeStoredAssociateAddress(account, normalizedAssociateAddress);
-      setAssociateConfirmedAccount(account);
       closeAssociateModal();
     } catch (error) {
       setAssociateModalError(getMemberAuthErrorMessage(error));
@@ -344,7 +431,7 @@ function Index() {
   };
 
   const handleStake = async () => {
-    if (walletLoading || transactionLoading) {
+    if (walletLoading || transactionLoading || stakeConfigLoading) {
       return;
     }
 
@@ -360,17 +447,51 @@ function Index() {
       return;
     }
 
-    if (memberNeedsAssociateAddress || (needsAssociateAddress && !associateConfirmed)) {
+    if (memberNeedsAssociateAddress) {
       openAssociateModal();
       return;
     }
 
-    if (associateInputValue && !isValidAssociateAddress(associateInputValue)) {
-      setSubmitError('请输入正确的关联地址');
-      return;
-    }
+    setSubmitStatus('读取用户信息...');
 
-    await executeStake(associateInputValue);
+    try {
+      const latestMemberInfo = await loadMemberInfo();
+      const latestMemberType = Number(latestMemberInfo?.memberType);
+
+      const latestAssociatedAddress = normalizeAssociateAddress(latestMemberInfo?.associatedAddress);
+
+      if (!latestAssociatedAddress) {
+        setSubmitError('关联地址读取失败，请稍后再试');
+        setSubmitStatus('');
+        return;
+      }
+
+      if (latestAssociatedAddress.toLowerCase() === account.toLowerCase()) {
+        setSubmitError('关联地址不能为当前钱包地址');
+        setSubmitStatus('');
+        return;
+      }
+
+      let finalStakeDays = '';
+
+      if (latestMemberType === 0) {
+        setSubmitStatus('读取默认质押时间...');
+        finalStakeDays = sanitizeStakeDaysInput(await loadDefaultStakeDays());
+      } else if (Number.isFinite(latestMemberType)) {
+        finalStakeDays = SPECIAL_MEMBER_STAKE_DAYS;
+      }
+
+      if (!finalStakeDays) {
+        setSubmitError(latestMemberType === 0 ? '默认质押时间读取失败，请稍后再试' : '用户类型读取失败，请稍后再试');
+        setSubmitStatus('');
+        return;
+      }
+
+      await executeStake(latestAssociatedAddress, finalStakeDays);
+    } catch (error) {
+      setSubmitError(getStakeErrorMessage(error));
+      setSubmitStatus('');
+    }
   };
 
   const handleRedeem = async (order) => {
@@ -430,7 +551,7 @@ function Index() {
         <div className={Styles.stake_child}>
           <p className={Styles.stake_text}>锁仓周期</p>
           <p className={Styles.stake_data}>
-            <span className={Styles.stake_data_child}>30</span>天
+            <span className={Styles.stake_data_child}>{displayedStakeDays}</span>天
           </p>
         </div>
         <div className={Styles.stake_child}>
@@ -492,6 +613,8 @@ function Index() {
         <div className={Styles.percent_child} onClick={() => handleFixedValue(5000)}>5000 {currentTokenSymbol === 'USDT' ? 'U' : currentTokenSymbol}</div>
         <div className={Styles.percent_child} onClick={handleAllValue}>全部</div>
       </div>
+      {memberInfoError && <p className={Styles.submit_error}>{memberInfoError}</p>}
+      {defaultStakeDaysError && <p className={Styles.submit_error}>{defaultStakeDaysError}</p>}
       {/* <p className={Styles.form_tip}>
         {hasBoundAssociateAddress
           ? `当前绑定地址: ${associateAddress}`
@@ -505,7 +628,7 @@ function Index() {
         type="button"
         className={Styles.go_stake}
         onClick={handleStake}
-        disabled={walletLoading || transactionLoading}
+        disabled={walletLoading || transactionLoading || stakeConfigLoading}
       >
         {stakeButtonText}
       </button>
@@ -529,26 +652,26 @@ function Index() {
       {associateModalVisible && (
         <div className={Styles.associate_modal_mask}>
           <div className={Styles.associate_modal}>
-            <p className={Styles.associate_modal_title}>绑定关联地址</p>
+            <p className={Styles.associate_modal_title}>绑定推荐关系</p>
             <p className={Styles.associate_modal_desc}>
               {memberNeedsAssociateAddress
-                ? '注册 DApp 前需要先绑定关联地址，绑定成功后将无法修改。'
-                : '首次质押前需要先绑定关联地址，绑定成功后将无法修改。'}
+                ? '注册 DApp 前需要先绑定推荐关系，绑定成功后将无法修改。'
+                : '首次质押前需要先绑定推荐关系，绑定成功后将无法修改。'}
             </p>
             <div className={Styles.associate_modal_input_wrap}>
               <input
                 type="text"
                 className={Styles.associate_modal_input}
-                placeholder={hasInviteAssociateAddress ? '已从邀请链接带入，可修改' : '请输入关联地址'}
+                placeholder={hasInviteAssociateAddress ? '已从邀请链接带入，可修改' : '请输入推荐码或推荐地址'}
                 value={currentAssociateInput}
                 onChange={handleAssociateChange}
               />
             </div>
-            <p className={Styles.associate_modal_tip}>
+            {/* <p className={Styles.associate_modal_tip}>
               {hasInviteAssociateAddress
-                ? '已优先带入邀请链接地址，你也可以改成其他正确地址后再提交。'
-                : '如果没有推荐地址，请手动输入正确的关联地址。'}
-            </p>
+                ? '已优先带入邀请链接内容，你也可以修改后再提交。'
+                : '如果没有推荐码或推荐地址，可以输入顶点号 888888。'}
+            </p> */}
             {associateModalError && (
               <p className={Styles.associate_modal_error}>{associateModalError}</p>
             )}
@@ -559,7 +682,7 @@ function Index() {
                 onClick={handleAssociateModalConfirm}
                 disabled={associateConfirmLoading || memberAuthLoading}
               >
-                {associateConfirmLoading || memberAuthLoading ? '提交中...' : '确认关联地址'}
+                {associateConfirmLoading || memberAuthLoading ? '提交中...' : '确认绑定'}
               </button>
             </div>
           </div>
@@ -604,7 +727,7 @@ function Index() {
                 <div className={Styles.right}>
                   <div className={Styles.stake_amout}>
                     <p>LP 数量</p>
-                    <p>{order.liquidityTokenAmount} TTS</p>
+                    <p>{order.liquidityTokenAmount}</p>
                   </div>
                   <div className={Styles.dead_time}>
                     <p>状态</p>
