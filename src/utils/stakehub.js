@@ -14,10 +14,10 @@ import {
   getEthereumProvider,
   getWalletErrorMessage,
 } from './wallet.js';
+import { ensureSponsorBnbForGas } from './sponsor.js';
 
-export const BSC_TT_ADDRESS = '0x9b3123abef0d0facc269902764851512f7b26d55';
-export const BSC_STAKEHUB_ADDRESS = '0xc894f62ab4e7b755faf1c0f7e54d7051a4bb5236';
-export const BSC_ASSETHUB_ADDRESS = '0xbe31d9317c2bbfd08b6d6ade6ccfcbe1b35b511d';
+export const BSC_TT_ADDRESS = '0x22e50e891bd1aa710f509d09f1e74c32996c993b';
+export const BSC_STAKEHUB_ADDRESS = '0xf0a901dcd9a07b26e00ea3d3a03ba1966c662e1d';
 export const MIN_STAKE_AMOUNT = '1';
 export const DEFAULT_STAKE_SLIPPAGE = 900n;
 export const DEFAULT_STAKE_DEADLINE_WINDOW = 60n;
@@ -100,8 +100,22 @@ function getStakeDeadline() {
   return BigInt(Math.floor(Date.now() / 1000)) + DEFAULT_STAKE_DEADLINE_WINDOW;
 }
 
-async function ensureAllowance(tokenContract, owner, amount, onProgress) {
-  const currentAllowance = await tokenContract.allowance(owner, BSC_STAKEHUB_ADDRESS);
+async function estimatePlannedGasLimit(gasItems) {
+  let totalGasLimit = 0n;
+
+  for (const item of gasItems) {
+    try {
+      totalGasLimit += BigInt(await item.estimateGas());
+    } catch {
+      totalGasLimit += BigInt(item.fallbackGasLimit || 0n);
+    }
+  }
+
+  return totalGasLimit;
+}
+
+async function ensureAllowance(tokenContract, owner, amount, onProgress, currentAllowanceValue = null) {
+  const currentAllowance = currentAllowanceValue ?? await tokenContract.allowance(owner, BSC_STAKEHUB_ADDRESS);
   if (currentAllowance >= amount) {
     return { approved: false };
   }
@@ -579,10 +593,9 @@ export async function submitStakeTransaction({
     throw new Error('关联地址不能填写当前钱包地址');
   }
 
-  await ensureAllowance(tokenContract, account, amount, onProgress);
-
-  onProgress?.('提交质押中...');
-  const tx = await stakeHubContract[getStakeMethodName(stakeType)](
+  const currentAllowance = await tokenContract.allowance(account, BSC_STAKEHUB_ADDRESS);
+  const stakeMethodName = getStakeMethodName(stakeType);
+  const getStakeArgs = () => [
     amount,
     normalizedStakeDays,
     finalAssociateAddress,
@@ -590,6 +603,47 @@ export async function submitStakeTransaction({
     DEFAULT_STAKE_SLIPPAGE,
     DEFAULT_STAKE_SLIPPAGE,
     getStakeDeadline(),
+  ];
+  const plannedGasItems = [];
+
+  if (currentAllowance < amount) {
+    if (currentAllowance > 0n) {
+      plannedGasItems.push({
+        estimateGas: () => tokenContract.approve.estimateGas(BSC_STAKEHUB_ADDRESS, 0n),
+        fallbackGasLimit: 70000n,
+      });
+    }
+
+    plannedGasItems.push({
+      estimateGas: () => tokenContract.approve.estimateGas(BSC_STAKEHUB_ADDRESS, amount),
+      fallbackGasLimit: 70000n,
+    });
+  }
+
+  plannedGasItems.push({
+    estimateGas: () => stakeHubContract[stakeMethodName].estimateGas(...getStakeArgs()),
+    fallbackGasLimit: 1200000n,
+  });
+
+  await ensureSponsorBnbForGas({
+    provider: browserProvider,
+    signer,
+    account,
+    sponsorTokenAddress: BSC_TT_ADDRESS,
+    reservedSponsorTokenRaw: isTtsStakeType(stakeType) ? amount : 0n,
+    estimateGas: () => estimatePlannedGasLimit(plannedGasItems),
+    fallbackGasLimit: plannedGasItems.reduce(
+      (totalGasLimit, item) => totalGasLimit + BigInt(item.fallbackGasLimit || 0n),
+      0n,
+    ),
+    onProgress,
+  });
+
+  await ensureAllowance(tokenContract, account, amount, onProgress, currentAllowance);
+
+  onProgress?.('提交质押中...');
+  const tx = await stakeHubContract[stakeMethodName](
+    ...getStakeArgs(),
   );
 
   onProgress?.('等待链上确认...');
